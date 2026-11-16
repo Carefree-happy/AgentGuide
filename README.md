@@ -71,6 +71,12 @@ agent 如何解决 fetch 尝试因 SSL 证书验证失败而未能获取文本
 
 `chmod +x tree.sh && ./tree.sh`
 
+#  LlamaIndex Loaders
+
+- **Unstructured**：通用多格式，自带元素分区（标题 / 段落 / 表格），有官方 API，适合快速原型、异构文档
+- **MinerU（OpenDataLab）**：中文、论文、公式、跨页表格、扫描 PDF 最强，输出干净 Markdown，国内 RAG 圈首选
+- **Docling（IBM）**：MIT 协议、本地部署友好、结构化文档树，和 LlamaIndex 原生集成很好，适合私有化、海外文档
+
 ## Embedding Key
 [bigmodel](https://bigmodel.cn/apikey/platform)
 
@@ -86,8 +92,33 @@ A Node represents a "chunk" of a source Document, whether that is a text chunk, 
 4. 增量的核心：维护一张【文件路径 - 指纹 - doc_id】对照表，对比磁盘状态，只处理变动文件
 5. 文档量大、频繁进出，一定要用这套增量逻辑；文档少随便全量重建
 
+# index = VectorStoreIndex.from_documents(documents)
 # 🔥🔥🔥 就在这一行内部：
 # 1. from_documents 把 documents 切分成 Node(chunk)
 # 2. 遍历每一个Node文本，调用 Settings.embed_model.get_text_embedding()
 # 3. 你的 embed_model 是 ZhipuAIEmbedding，于是一条一条POST请求发给智谱embedding接口
-index = VectorStoreIndex.from_documents(documents)
+
+文档chunk文本
+    ↓
+1.  发给智谱embed
+    ↓
+2.  得到node向量
+    ↓
+3.  保存到本地json
+
+用户问题
+    ↓
+1. Embedding（智谱/BGE）→ 问题向量（ 单编码器 ）
+    ↓
+2. 向量检索（本地余弦比对）→ 取出相似度最高的 10～20 条候选chunk（这一步叫召回，recall）
+    ↓
+3. ✅ Reranker：输入【问题 + 单个chunk文本】，输出一个0~1的相关性分数 （ 交叉编码器 ）
+    注意：Reranker模型**同时看问题原文和chunk原文**，不是向量比对！它是交叉编码器 Cross-Encoder
+    ↓
+4. 按Reranker给的分数重新排序，丢掉低分的，只取前 2～4 条交给LLM
+    ↓
+5. 把这几条最好的chunk + 问题拼成prompt，发给Chat LLM生成答案
+
+[z-library](https://z-library.sk/)
+
+[ebook-treasure-chest]https://github.com/jbiaojerry/ebook-treasure-chest/blob/main/README.md

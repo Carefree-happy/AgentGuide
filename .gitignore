@@ -12,3 +12,9 @@ wheels/
 
 # important .gitignore_global
 .env
+
+# books
+*.pdf
+*cache
+*storage
+*data
