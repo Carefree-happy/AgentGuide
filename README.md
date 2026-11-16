@@ -73,3 +73,21 @@ agent 如何解决 fetch 尝试因 SSL 证书验证失败而未能获取文本
 
 ## Embedding Key
 [bigmodel](https://bigmodel.cn/apikey/platform)
+
+# RAG Capabilities：检索增强生成（retrieval-augmented generation）
+
+A Document is a generic container around any data source - for instance, a PDF, an API output
+
+A Node represents a "chunk" of a source Document, whether that is a text chunk, an image
+
+1. Document = 单个源文件；Node = 文件切出来的小段（RAG 最小单元）
+2. Embedding 只跑在 Node 上，产出向量，用于相似度检索
+3. `from_documents` = 推倒重来（全量）；`insert/delete/update` = 增量
+4. 增量的核心：维护一张【文件路径 - 指纹 - doc_id】对照表，对比磁盘状态，只处理变动文件
+5. 文档量大、频繁进出，一定要用这套增量逻辑；文档少随便全量重建
+
+# 🔥🔥🔥 就在这一行内部：
+# 1. from_documents 把 documents 切分成 Node(chunk)
+# 2. 遍历每一个Node文本，调用 Settings.embed_model.get_text_embedding()
+# 3. 你的 embed_model 是 ZhipuAIEmbedding，于是一条一条POST请求发给智谱embedding接口
+index = VectorStoreIndex.from_documents(documents)
