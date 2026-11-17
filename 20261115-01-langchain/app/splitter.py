@@ -65,7 +65,7 @@ else:
     print(f"✅ 文档解析完成，共 {len(docs)} 个Document，已缓存")
 
 # 标记是否启用语义分块；True=开启，False=跳过
-ENABLE_SEMANTIC = False
+ENABLE_SEMANTIC = True
 
 if NODES_CACHE_PATH.exists():
     print("✅ 命中分块节点缓存")
@@ -96,9 +96,15 @@ else:
     nodes_semantic = None
     if ENABLE_SEMANTIC:
         from llama_index.embeddings.zhipuai import ZhipuAIEmbedding
-        embed_model = ZhipuAIEmbedding(model="embedding-3", api_key=ZHIPU_EMBEDDING)
+
+        embed_model = ZhipuAIEmbedding(
+            model="embedding-3",   # 推荐 embedding-3；老版本 embedding-2
+            api_key=ZHIPU_EMBEDDING,
+            dimensions=1024,       # embedding-3支持，embedding-2固定1024，不用传
+            timeout=60
+        )
         semantic_splitter = SemanticSplitterNodeParser(
-            embedding=embed_model,
+            embed_model=embed_model,
             buffer_size=1,
             breakpoint_percentile_threshold=95
         )
