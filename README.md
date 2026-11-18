@@ -122,3 +122,11 @@ A Node represents a "chunk" of a source Document, whether that is a text chunk, 
 [z-library](https://z-library.sk/)
 
 [ebook-treasure-chest]https://github.com/jbiaojerry/ebook-treasure-chest/blob/main/README.md
+
+# 设想一：企业私有知识库 RAG 数据接入流水线
+
+- Enterprise private knowledge base RAG ingestion pipeline：
+
+`原始文件(PDF/MD) → 【可选：MinerU / Docling / Unstructured Transform】解析 → 结构化Markdown/JSON → 自定义LlamaIndex Loader（读取解析结果） → 清洗 + 元数据注入（页码、块位置、标题层级、表格标记） → 结构感知分块（不是一刀切SentenceSplitter） → Node → Embedding → 向量库`
+
+enterprise_rag_ingest
