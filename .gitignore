@@ -18,3 +18,4 @@ wheels/
 *cache
 *storage
 *data
+*hf_cache
