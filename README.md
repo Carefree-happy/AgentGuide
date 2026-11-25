@@ -153,6 +153,12 @@ A Node represents a "chunk" of a source Document, whether that is a text chunk, 
 
 [ebook-treasure-chest]https://github.com/jbiaojerry/ebook-treasure-chest/blob/main/README.md
 
+# RAG 经典组合（ LlamaIndex ）
+
+1. 简单版：`Embedding召回 → Reranker重排`（你现在的路线）
+2. 稳健混合检索：`Embedding + Sparse(SPLADE) 双路召回 → Reranker`
+3. 长文档优先：`ColBERT(Multi-Vector)召回 → Reranker`
+
 # 设想一：企业私有知识库 RAG 数据接入流水线
 
 - Enterprise private knowledge base RAG ingestion pipeline：
