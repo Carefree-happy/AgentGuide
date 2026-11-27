@@ -1,8 +1,8 @@
-from fastapi import FastAPI
+# main.py / 其他业务文件
+from settings import get_settings
 
-app = FastAPI()
-
-
-@app.get("/")
-async def read_root():
-    return {"hello": "world"}
+cfg = get_settings()
+print(cfg.MODEL_ID)
+# 拿到的是同一个实例
+cfg2 = get_settings()
+print(cfg is cfg2)
