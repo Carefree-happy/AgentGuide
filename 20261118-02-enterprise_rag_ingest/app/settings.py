@@ -1,107 +1,191 @@
+from __future__ import annotations
+
+import os
 from pathlib import Path
+from typing import Any, Dict, Optional
+from abc import ABC, abstractmethod
+from functools import lru_cache
+
+import yaml
 from dotenv import load_dotenv
-import os, sys
-from typing import Dict
-from pydantic import BaseModel, ValidationError
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel, Field, SecretStr
 
-env_path = Path(__file__).parent.parent / ".env"
-load_dotenv(env_path, override=True)
+# -------- 路径定义 --------
+BASE_DIR = Path(__file__).parent.parent
+load_dotenv(BASE_DIR / ".env", override=True)
 
+# -------- 配置模型定义 --------
 class LLMProviderConfig(BaseModel):
+    type: str
     model_id: str
     base_url: str
-    api_key: str
-
+    timeout: int = 60
+    key: SecretStr = Field(..., description="密钥，打印自动掩码，调用.get_secret_value()拿明文")
 
 class EmbeddingProviderConfig(BaseModel):
-    api_key: str
+    type: str
+    model_id: str
+    base_url: str
+    key: SecretStr = Field(..., description="密钥，打印自动掩码，调用.get_secret_value()拿明文")
 
+class AppConfig(BaseModel):
+    default_llm: str
+    default_embedding: str
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+class RootConfig(BaseModel):
+    app: AppConfig
+    llm_providers: Dict[str, LLMProviderConfig]
+    embedding_providers: Dict[str, EmbeddingProviderConfig]
 
-    ACTIVE_LLM: str = "DEEPSEEK"
-    ACTIVE_EMBEDDING: str = "ZHIPU"
+# -------- yaml 合并工具（DSH overlay 分层逻辑） --------
+def merge_dict(base: Dict[str, Any], patch: Dict[str, Any]) -> Dict[str, Any]:
+    """递归合并，patch覆盖base，和DSH的overlay逻辑一致"""
+    out = base.copy()
+    for k, v in patch.items():
+        if isinstance(v, dict) and k in out and isinstance(out[k], dict):
+            out[k] = merge_dict(out[k], v)
+        else:
+            out[k] = v
+    return out
 
-    _llm_pool: Dict[str, LLMProviderConfig] = {}
-    _emb_pool: Dict[str, EmbeddingProviderConfig] = {}
+def load_yaml_with_patch() -> Dict[str, Any]:
+    base_path = BASE_DIR / "config.yaml"
+    patch_path = BASE_DIR / "config.patch.yaml"
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self._llm_pool = self._parse_provider("LLM__", LLMProviderConfig)
-        self._emb_pool = self._parse_provider("EMB__", EmbeddingProviderConfig)
+    if not base_path.exists():
+        raise RuntimeError(f"基础配置不存在：{base_path}")
 
-    def _parse_provider(self, prefix: str, schema_cls: type[BaseModel]) -> dict[str, BaseModel]:
-        pool = {}
-        raw = {}
-        for key, val in os.environ.items():
-            if not key.startswith(prefix):
-                continue
-            parts = key.split("__", 2)
-            if len(parts) != 3:
-                continue
-            _, provider, field = parts
-            if provider not in raw:
-                raw[provider] = {}
-            raw[provider][field.lower()] = val
+    with open(base_path, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
 
-        for name, cfg_dict in raw.items():
-            try:
-                pool[name] = schema_cls(**cfg_dict)
-            except ValidationError as e:
-                raise RuntimeError(f"服务商【{name}】配置校验失败：{e}") from e
-        
-        return pool
+    if patch_path.exists():
+        with open(patch_path, "r", encoding="utf-8") as f:
+            patch_raw = yaml.safe_load(f) or {}
+        raw = merge_dict(raw, patch_raw)
+    return raw
 
-    @property
-    def current_llm(self) -> LLMProviderConfig:
-        cfg = self._llm_pool.get(self.ACTIVE_LLM)
-        if cfg is None:
-            available = list(self._llm_pool.keys())
-            raise RuntimeError(f"激活的LLM服务商【{self.ACTIVE_LLM}】不存在，可用列表：{available}")
-        return cfg
+def inject_provider_keys(raw: dict) -> dict:
+    llm_prov = raw.get("llm_providers", {})
+    for name, conf in llm_prov.items():
+        env_name = f"{name.upper()}_API_KEY"
+        val = os.getenv(env_name)
+        if not val:
+            raise RuntimeError(f"服务商 [{name}] 缺少环境变量：{env_name}")
+        conf["key"] = val
+    # embedding
+    emb_prov = raw.get("embedding_providers", {})
+    for name, conf in emb_prov.items():
+        env_name = f"{name.upper()}_API_KEY"
+        val = os.getenv(env_name)
+        if not val:
+            raise RuntimeError(f"Embedding服务商 [{name}] 缺少环境变量：{env_name}")
+        conf["key"] = val
+    return raw
 
-    @property
-    def current_embedding(self) -> EmbeddingProviderConfig:
-        cfg = self._emb_pool.get(self.ACTIVE_EMBEDDING)
-        if cfg is None:
-            available = list(self._emb_pool.keys())
-            raise RuntimeError(f"激活的Embedding服务商【{self.ACTIVE_EMBEDDING}】不存在，可用列表：{available}")
-        return cfg
+# -------- 抽象接口（DSH Seam 思想，统一契约） --------
+class BaseLLM(ABC):
+    @abstractmethod
+    def chat(self, prompt: str) -> str:
+        ...
 
-    @property
-    def MODEL_ID(self) -> str:
-        return self.current_llm.model_id
+    @abstractmethod
+    def stream_chat(self, prompt: str):
+        ...
 
-    @property
-    def BASE_URL(self) -> str:
-        return self.current_llm.base_url
+class BaseEmbedding(ABC):
+    @abstractmethod
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        ...
 
-    @property
-    def API_KEY(self) -> str:
-        return self.current_llm.api_key
+# -------- LLM 实现类 --------
+class DeepSeekLLM(BaseLLM):
+    def __init__(self, cfg: LLMProviderConfig):
+        self.cfg = cfg
+        self.api_key = os.getenv("DEEPSEEK_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("DEEPSEEK_API_KEY 环境变量未配置")
 
-    @property
-    def EMBEDDING_KEY(self) -> str:
-        # 对外导出名字不变，内部读 api_key
-        return self.current_embedding.api_key
+    def chat(self, prompt: str) -> str:
+        return f"[DeepSeek] {prompt}"
 
-_settings: Settings | None = None
+    def stream_chat(self, prompt: str):
+        yield f"[DeepSeek stream] {prompt}"
 
-def get_settings() -> Settings:
-    global _settings
-    if _settings is None:
-        try:
-            _settings = Settings()
-        except Exception as e:
-            print(f"\n❌ 配置加载失败：{e}")
-            print("👉 排查方向：")
-            print("   1. .env 文件是否存在，路径是否正确")
-            print("   2. 是否存在 LLM__DEEPSEEK__MODEL_ID / LLM__DEEPSEEK__BASE_URL / LLM__DEEPSEEK__API_KEY")
-            print("   3. ACTIVE_LLM 的名字和 .env 里服务商名字大小写完全一致\n")
-            sys.exit(1)
-    return _settings
+class QiniuLLM(BaseLLM):
+    def __init__(self, cfg: LLMProviderConfig):
+        self.cfg = cfg
+        self.api_key = os.getenv("QINIU_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("QINIU_API_KEY 环境变量未配置")
+
+    def chat(self, prompt: str) -> str:
+        return f"[Qiniu LLM] {prompt}"
+
+    def stream_chat(self, prompt: str):
+        yield f"[Qiniu stream] {prompt}"
+
+class MiniMaxLLM(BaseLLM):
+    def __init__(self, cfg: LLMProviderConfig):
+        self.cfg = cfg
+        self.api_key = os.getenv("MINIMAX_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("MINIMAX_API_KEY 环境变量未配置")
+
+    def chat(self, prompt: str) -> str:
+        return f"[MiniMax LLM] {prompt}"
+
+    def stream_chat(self, prompt: str):
+        yield f"[MiniMax stream] {prompt}"
+
+# -------- Embedding 实现类 --------
+class ZhipuEmbedding(BaseEmbedding):
+    def __init__(self, cfg: EmbeddingProviderConfig):
+        self.cfg = cfg
+        self.api_key = os.getenv("ZHIPU_API_KEY")
+        if not self.api_key:
+            raise RuntimeError("ZHIPU_API_KEY 环境变量未配置")
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        # 这里后面替换成真实 embedding 请求
+        return [[0.1] * 4 for _ in texts]
+
+# -------- 双注册表：LLM 和 Embedding 彻底分开 --------
+LLM_REGISTRY = {
+    "deepseek": DeepSeekLLM,
+    "qiniu": QiniuLLM,
+    "minimax": MiniMaxLLM,
+}
+
+EMBEDDING_REGISTRY = {
+    "zhipu": ZhipuEmbedding,
+}
+
+# -------- 顶层配置加载 + 单例 --------
+@lru_cache(maxsize=1)
+def get_root_config() -> RootConfig:
+    raw = load_yaml_with_patch()
+    raw = inject_provider_keys(raw)
+    return RootConfig(**raw)
+
+# -------- 业务工厂函数（对外用） --------
+def get_llm(provider_name: Optional[str] = None) -> BaseLLM:
+    cfg = get_root_config()
+    name = provider_name or cfg.app.default_llm
+    if name not in cfg.llm_providers:
+        raise RuntimeError(f"LLM服务商 {name} 不存在，可用：{list(cfg.llm_providers.keys())}")
+    p_cfg = cfg.llm_providers[name]
+    cls = LLM_REGISTRY.get(p_cfg.type)
+    if cls is None:
+        raise RuntimeError(f"未注册的LLM类型：{p_cfg.type}")
+    return cls(p_cfg)
+
+def get_embedding(provider_name: Optional[str] = None) -> BaseEmbedding:
+    cfg = get_root_config()
+    name = provider_name or cfg.app.default_embedding
+    if name not in cfg.embedding_providers:
+        raise RuntimeError(f"Embedding服务商 {name} 不存在，可用：{list(cfg.embedding_providers.keys())}")
+    p_cfg = cfg.embedding_providers[name]
+    cls = EMBEDDING_REGISTRY.get(p_cfg.type)
+    if cls is None:
+        raise RuntimeError(f"未注册的Embedding类型：{p_cfg.type}")
+    return cls(p_cfg)

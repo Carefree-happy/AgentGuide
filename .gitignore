@@ -19,3 +19,4 @@ wheels/
 *storage
 *data
 *hf_cache
+config.patch.yaml

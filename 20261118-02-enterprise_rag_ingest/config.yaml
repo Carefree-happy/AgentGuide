@@ -1,0 +1,27 @@
+app:
+  default_llm: qiniu
+  default_embedding: zhipu
+
+llm_providers:
+  deepseek:
+    type: deepseek
+    model_id: deepseek/deepseek-v4.1-flash-1017
+    base_url: https://api.qnaigc.com/v1
+    timeout: 60
+  qiniu:
+    type: qiniu
+    model_id: glm-4-flash
+    base_url: https://api.qnaigc.com/v1
+    timeout: 60
+  minimax:
+    type: minimax
+    model_id: minimax/minimax-m3.1-flash
+    base_url: https://api.qnaigc.com/v1
+    timeout: 60
+
+embedding_providers:
+  zhipu:
+    type: zhipu
+    model_id: embedding-3
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    timeout: 60
