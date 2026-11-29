@@ -9,6 +9,7 @@ from functools import lru_cache
 import yaml
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, SecretStr
+from pydantic_settings import BaseSettings
 
 # -------- 路径定义 --------
 BASE_DIR = Path(__file__).parent.parent
@@ -189,3 +190,12 @@ def get_embedding(provider_name: Optional[str] = None) -> BaseEmbedding:
     if cls is None:
         raise RuntimeError(f"未注册的Embedding类型：{p_cfg.type}")
     return cls(p_cfg)
+
+class Settings(BaseSettings):
+    VECTOR_STORE_PATH: str = "/app/vector_store/index.faiss"
+
+    class Config:
+        env_file = ".env"
+        extra = "ignore"
+
+settings = Settings()

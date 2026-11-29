@@ -1,0 +1,32 @@
+services:
+  rag-ingest:
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "8000:8000"
+    environment:
+      - ZHIPUAI_API_KEY=${ZHIPUAI_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - LOG_LEVEL=info
+    env_file:
+      - .env
+    volumes:
+      # 向量库持久化目录，容器删除向量不丢
+      - ./vector_store:/app/vector_store
+      # 可选：pdf素材目录挂载，方便上传/读取本地文件
+      - ./example_data:/app/example_data:ro
+      - ./config.yaml:/app/config.yaml:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # 资源限制，生产必加，防止OOM
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G

@@ -185,3 +185,16 @@ async def similarity_search(req: SearchRequest) -> SearchResponse:
 # # 通过相似性和最大边际相关性 （以平衡相似性和多样性）
 # if __name__ == "__main__":
 #     asyncio.run(query())
+@app.get("/health", summary="健康检查")
+async def health():
+    return {"status": "ok"}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8000,
+        workers=1,  # 如果你后面要多worker，注意FAISS多进程坑，先单worker稳
+        log_level="info"
+    )

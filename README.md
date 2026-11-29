@@ -166,3 +166,49 @@ A Node represents a "chunk" of a source Document, whether that is a text chunk, 
 `原始文件(PDF/MD) → 【可选：MinerU / Docling / Unstructured Transform】解析 → 结构化Markdown/JSON → 自定义LlamaIndex Loader（读取解析结果） → 清洗 + 元数据注入（页码、块位置、标题层级、表格标记） → 结构感知分块（不是一刀切SentenceSplitter） → Node → Embedding → 向量库`
 
 enterprise_rag_ingest
+<!-- 直接运行模块（适合生产） -->
+uv run python -m app.main 
+<!-- fastapi dev 开发模式（自动热重载） -->
+uv run fastapi dev 
+
+enterprise_rag_ingest/
+├── app/
+│   ├── __init__.py
+│   ├── llm.py
+│   ├── setting.py
+│   └── main.py
+├── example_data/
+│   └── nke-10k-2023.pdf
+├── pyproject.toml
+├── uv.lock
+├── Dockerfile
+├── .dockerignore
+├── docker-compose.yml
+└── .env
+
+Docker Desktop → Settings → Resources → Proxies / **Docker Engine**
+
+{
+    "registry-mirrors": [
+        "https://docker.mirrors.ustc.edu.cn",
+        "https://hub-mirror.c.163.com"
+    ],
+    "builder": {
+        "gc": {
+        "defaultKeepStorage": "20GB",
+        "enabled": true
+        }
+    },
+    "experimental": false
+}
+
+# 启动 Docker Desktop
+- open -a Docker
+# 确认docker正常
+- docker ps
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+(enterprise-rag-ingest-20261118) 
+# 构建
+docker compose build
+# 后台启动
+docker compose up -d

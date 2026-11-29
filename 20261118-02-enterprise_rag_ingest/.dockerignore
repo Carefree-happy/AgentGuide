@@ -1,0 +1,26 @@
+# 虚拟环境
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+
+# 本地环境、密钥
+.env
+.env.local
+.env.dev
+
+# git
+.git
+.gitignore
+.gitattributes
+
+# 数据（example_data只是示例，不要打进镜像；要用的时候挂载）
+example_data
+
+# 其他
+*.md
+.vscode
+.idea
+logs
+*.tmp
