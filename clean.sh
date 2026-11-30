@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
-    echo "用法: $0 <项目模糊名>"
-    echo "示例: $0 hello_agents  匹配 20261129-01-hello_agents"
+# 初始化标记
+DELETE_VENV=false
+
+if [ $# -lt 1 ]; then
+    echo "用法: $0 <项目模糊名> [--venv]"
+    echo "示例:"
+    echo "  $0 hello_agents          # 只清缓存、dist，保留 .venv"
+    echo "  $0 faiss_chroma --venv   # 清理 + 删除 .venv"
     exit 1
 fi
 
 TARGET_KEY="$1"
+if [ $# -ge 2 ] && [ "$2" = "--venv" ]; then
+    DELETE_VENV=true
+fi
+
 CANDIDATES=$(find . -maxdepth 1 -type d -name "*${TARGET_KEY}*" | grep -v "^\./\.")
 COUNT=$(echo "${CANDIDATES}" | wc -l)
 
@@ -17,21 +26,28 @@ if [ "${COUNT}" -eq 0 ]; then
 fi
 
 if [ "${COUNT}" -gt 1 ]; then
-    echo "⚠️ 匹配到多个目录，请更精确："
+    echo "⚠️ 匹配到多个目录，请换更精确关键词："
     echo "${CANDIDATES}"
     exit 1
 fi
 
 PROJ_DIR=$(echo "${CANDIDATES}" | head -n1)
 PROJ_DIR=${PROJ_DIR#./}
-echo "✅ 找到项目目录: ${PROJ_DIR}"
+echo "✅ 目标项目目录: ${PROJ_DIR}"
 cd "${PROJ_DIR}"
 
-echo "🧹 开始清理: ${PWD}"
+echo "🧹 开始清理 ${PWD}"
 rm -rf dist build *.egg-info
 find . -name "__pycache__" -type d -exec rm -rf {} +
 find . -name "*.pyc" -delete
 
-# rm -rf .venv
+if [ "${DELETE_VENV}" = true ]; then
+    echo "🔥 一并删除 .venv"
+    rm -rf .venv
+fi
 
-echo "✅ 清理完成"
+echo "✅ 清理完毕"
+if [ "${DELETE_VENV}" = true ]; then
+    echo "👉 下次运行需要先：uv sync"
+fi
+echo "👉 然后：uv run python -m app.main"
