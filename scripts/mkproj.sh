@@ -22,7 +22,7 @@ dev = ["pytest>=8", "httpx2", "pytest-cov>=5"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q"
+addopts = "-vs"
 
 [tool.fastapi]
 entrypoint = "app.main:app"
