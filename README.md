@@ -202,13 +202,22 @@ Docker Desktop → Settings → Resources → Proxies / **Docker Engine**
     "experimental": false
 }
 
-# 启动 Docker Desktop
+# Docker 配置
+## 启动 Docker Desktop
 - open -a Docker
-# 确认docker正常
+## 确认docker正常
 - docker ps
 CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
 (enterprise-rag-ingest-20261118) 
-# 构建
+## 构建
 docker compose build
-# 后台启动
+## 后台启动
 docker compose up -d
+
+# 关掉旧的虚拟环境
+- deactivate
+- uv run python -m app.main
+
+# test 环境
+- uv run pytest
+- uv run pytest tests/test_settings.py -vs
