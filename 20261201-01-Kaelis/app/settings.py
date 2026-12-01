@@ -132,6 +132,7 @@ def get_embedding_config(provider_name: Optional[EmbProviderLiteral | str] = Non
 class Settings(BaseSettings):
     VECTOR_STORE_PATH: str = "/app/vector_store/index.faiss"
     TAVILY_API_KEY: str
+    FIRECRAWL_API_KEY: str
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -140,3 +141,9 @@ class Settings(BaseSettings):
     )
 
 settings = Settings()
+
+__all__ = [
+    "settings", 
+    "get_llm_config", 
+    "get_embedding_config"
+]
