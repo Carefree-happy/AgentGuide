@@ -2,7 +2,7 @@ from app.tools import ToolExecutor
 from app.search import search  # 你写好的firecrawl search函数
 from app.client import OpenAICompatibleClient
 from app.settings import get_llm_config
-from app.agents import ReActAgent, PlanAndSolveAgent
+from app.agents import ReActAgent, PlanAndSolveAgent, ReflectionAgent
 
 executor = ToolExecutor()
 # 注册搜索工具，ToolExecutor内部要存好：名字 -> 函数 + 描述
@@ -27,7 +27,10 @@ llm = OpenAICompatibleClient(
 # )
 
 # 第二种：PlanAndSolve 可视化规划与解决的智能体范式
-agent = PlanAndSolveAgent(llm_client=llm)
+# agent = PlanAndSolveAgent(llm_client=llm)
+
+# 第三种：Reflection 反思式的智能体范式
+agent = ReflectionAgent(llm_client=llm)
 
 ans = agent.run("faiss HNSW 和 IVFPQ 有什么区别？")
 print("最终回答：", ans)
