@@ -38,7 +38,8 @@ cd "${PROJ_DIR}"
 
 echo "🧹 开始清理 ${PWD}"
 rm -rf dist build *.egg-info
-find . -name "__pycache__" -type d -exec rm -rf {} +
+# find . -name "__pycache__" -type d -exec rm -rf {} +
+find . \( -name "__pycache__" -o -name ".pytest_cache" -o -name ".coverage" -o -name ".mypy_cache" \) -exec rm -rf {} +
 find . -name "*.pyc" -delete
 
 if [ "${DELETE_VENV}" = true ]; then
