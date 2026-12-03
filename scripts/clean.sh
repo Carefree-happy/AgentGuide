@@ -52,3 +52,4 @@ if [ "${DELETE_VENV}" = true ]; then
     echo "👉 下次运行需要先：uv sync"
 fi
 echo "👉 然后：uv run python -m app.main"
+echo "👉 若终端仍在虚拟环境，执行：deactivate"
