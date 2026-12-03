@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # 初始化标记
-DELETE_VENV=True
+DELETE_VENV=true
 
 if [ $# -lt 1 ]; then
     echo "用法: $0 <项目模糊名> [--venv]"
@@ -13,9 +13,13 @@ if [ $# -lt 1 ]; then
 fi
 
 TARGET_KEY="$1"
-if [ $# -ge 2 ] && [ "$2" = "--venv" ]; then
+
+for arg in "$@"; do
+  if [[ $arg == "--venv" ]]; then
     DELETE_VENV=false
-fi
+    break
+  fi
+done
 
 CANDIDATES=$(find . -maxdepth 1 -type d -name "*${TARGET_KEY}*" | grep -v "^\./\.")
 COUNT=$(echo "${CANDIDATES}" | wc -l)
@@ -37,8 +41,10 @@ echo "✅ 目标项目目录: ${PROJ_DIR}"
 cd "${PROJ_DIR}"
 
 echo "🧹 开始清理 ${PWD}"
+# 清除根目录
 rm -rf dist build *.egg-info
-# find . -name "__pycache__" -type d -exec rm -rf {} +
+# 清除子目录
+find . -name "*.egg-info" -type d -exec rm -rf {} +
 find . \( -name "__pycache__" -o -name ".pytest_cache" -o -name ".coverage" -o -name ".mypy_cache" \) -exec rm -rf {} +
 find . -name "*.pyc" -delete
 
