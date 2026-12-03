@@ -221,3 +221,44 @@ docker compose up -d
 # test 环境
 - uv run pytest
 - uv run pytest tests/test_settings.py -vs
+
+# garmin_connect 
+
+Create a virtual environment, activate it, and install the package:
+
+```shell
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install garmin-connect-personal-api-python
+```
+
+The base package supports authentication, data access, and direct CLI
+commands. Install the optional `interactive` extra to add `rich`, which
+interactive mode requires:
+
+```shell
+python -m pip install 'garmin-connect-personal-api-python[interactive]'
+```
+
+To install without PyPI, run one of these commands from a clone of this
+repository:
+
+```shell
+python -m pip install .                 # library and direct CLI commands
+python -m pip install '.[interactive]'  # adds interactive mode
+python -m pip install -e '.[dev]'       # editable, with interactive mode and dev tools
+```
+
+# Use the default key file.
+- gc-personal profile-settings
+
+**彻底删掉 mise 里的这个包**
+mise shell python@3.13
+python -m pip uninstall garmin-connect-personal-api-python
+**激活虚拟环境**
+source .venv/bin/activate
+**确认包里有没有装好**
+python -m pip list | grep garmin
+**激活之后再检查命令位置**
+which gc-personal
+**运行**
