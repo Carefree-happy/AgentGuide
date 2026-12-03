@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # 初始化标记
-DELETE_VENV=false
+DELETE_VENV=True
 
 if [ $# -lt 1 ]; then
     echo "用法: $0 <项目模糊名> [--venv]"
@@ -14,7 +14,7 @@ fi
 
 TARGET_KEY="$1"
 if [ $# -ge 2 ] && [ "$2" = "--venv" ]; then
-    DELETE_VENV=true
+    DELETE_VENV=false
 fi
 
 CANDIDATES=$(find . -maxdepth 1 -type d -name "*${TARGET_KEY}*" | grep -v "^\./\.")
