@@ -693,6 +693,184 @@ async def solve_dependencies(
     embed_body_fields: bool,
     _uses_scopes_cache: _UsesScopesCache | None = None,
 ) -> SolvedDependency:
+    """
+    Args:
+        request: 当前 HTTP 请求或 WebSocket 请求对象。
+        dependant: 当前接口的依赖关系定义，包含子依赖和请求参数定义。
+        body: HTTP 请求体数据，默认为 Undefined。
+        background_tasks: 后台任务对象，用于收集响应后执行的任务。
+        response: 当前 HTTP 响应对象，用于修改响应头和状态码。
+        dependency_overrides_provider: 依赖覆盖提供者，用于获取依赖替换关系。
+        dependency_cache: 依赖缓存字典，用于复用已经解析的依赖结果。
+        async_exit_stack: 异步上下文管理栈，用于管理依赖资源的生命周期。
+        embed_body_fields: 是否将多个 Body 参数嵌入请求体对象。
+        _uses_scopes_cache: 依赖作用域缓存，用于缓存作用域相关信息。
+
+    Returns:
+        SolvedDependency: 依赖解析结果，包含：
+            - values: 解析成功的参数字典。
+            - errors: 参数解析和校验错误列表。
+            - background_tasks: 后台任务对象。
+            - response: 当前响应对象。
+            - dependency_cache: 更新后的依赖缓存。
+
+
+    Description:
+        解析请求参数和依赖项，并返回完整的依赖解析结果。
+        ```
+        1. 从 request.scope 中获取 request_astack 和 function_astack
+            - request_astack：请求级别的异步上下文管理栈
+            - function_astack：函数级别的异步上下文管理栈
+            - 如果没有获取到对应的 AsyncExitStack，则触发断言错误
+
+        2. 创建一个空字典 values，用来保存解析成功的参数
+        3. 创建一个空列表 errors，用来保存解析过程中产生的错误
+
+        4. 如果 response 为空：
+            - 创建一个新的 Response 对象
+            - 删除响应头中的 content-length
+            - 将响应状态码设置为 None
+
+        5. 如果 dependency_cache 为空：
+            - 创建一个空字典作为依赖缓存
+
+        6. 如果 _uses_scopes_cache 为空：
+            - 创建一个空字典作为作用域缓存
+
+        7. 遍历 dependant.dependencies 中的每一个子依赖 sub_dependant：
+
+            7.1 获取子依赖原始调用函数 call
+
+            7.2 判断是否配置了依赖覆盖：
+                - 如果存在 dependency_overrides_provider，且其中配置了 dependency_overrides：
+                    - 获取原始依赖函数 original_call
+                    - 根据 original_call 查找是否存在替换函数 call
+                    - 如果存在替换函数，则使用替换函数；否则继续使用原始函数
+                    - 根据替换函数重新构建依赖定义 use_sub_dependant
+                    - 保留原依赖的路径、名称、OAuth 作用域、依赖作用域和并发配置
+
+                - 如果没有配置依赖覆盖：
+                    - 直接使用原来的子依赖定义 use_sub_dependant
+
+            7.3 递归调用 solve_dependencies，解析当前子依赖自身的依赖项：
+                - 传入当前 request
+                - 传入 use_sub_dependant
+                - 传入 body、background_tasks、response
+                - 传入依赖覆盖提供者和依赖缓存
+                - 传入异步上下文管理栈和 Body 参数配置
+                - 传入作用域缓存
+
+            7.4 获取递归解析结果 solved_result：
+                - 更新 background_tasks
+                - 如果 solved_result.errors 不为空：
+                    - 将子依赖解析错误追加到 errors
+                    - 跳过当前子依赖的执行，继续处理下一个子依赖
+
+            7.5 获取当前子依赖的缓存键 sub_dependant_cache_key
+
+            7.6 判断当前子依赖是否可以使用缓存：
+                - 如果 sub_dependant.use_cache 为 True，且缓存中存在对应结果：
+                    - 直接从 dependency_cache 中获取依赖结果 solved
+                - 否则：
+                    - 判断当前依赖函数的类型，并执行依赖函数
+
+            7.7 执行依赖函数：
+                - 如果依赖函数是生成器函数或异步生成器函数：
+                    - 默认使用 request_astack
+                    - 如果依赖作用域为 function，则改用 function_astack
+                    - 调用 _solve_generator，执行依赖并管理资源释放
+
+                - 如果依赖函数是异步函数：
+                    - 如果没有配置并发控制：
+                        - 直接使用 await 调用依赖函数
+                    - 如果配置了并发控制：
+                        - 获取并发信号量
+                        - 在信号量控制范围内使用 await 调用依赖函数
+
+                - 如果依赖函数是同步函数：
+                    - 如果没有配置并发控制：
+                        - 使用 run_in_threadpool 在线程池中执行依赖函数
+                    - 如果配置了并发控制：
+                        - 获取并发信号量
+                        - 在线程池中执行依赖函数
+
+            7.8 保存当前子依赖的解析结果：
+                - 如果 sub_dependant.name 不为空：
+                    - 将 solved 保存到 values[sub_dependant.name]
+                - 如果缓存中不存在当前子依赖的缓存键：
+                    - 将 solved 保存到 dependency_cache
+
+        8. 解析 HTTP 路径参数：
+            - 调用 request_params_to_args
+            - 传入 dependant.path_params 和 request.path_params
+            - 获取 path_values 和 path_errors
+
+        9. 解析 HTTP 查询参数：
+            - 调用 request_params_to_args
+            - 传入 dependant.query_params 和 request.query_params
+            - 获取 query_values 和 query_errors
+
+        10. 解析 HTTP 请求头：
+            - 调用 request_params_to_args
+            - 传入 dependant.header_params 和 request.headers
+            - 获取 header_values 和 header_errors
+
+        11. 解析 HTTP Cookie：
+            - 调用 request_params_to_args
+            - 传入 dependant.cookie_params 和 request.cookies
+            - 获取 cookie_values 和 cookie_errors
+
+        12. 合并路径参数、查询参数、请求头和 Cookie 的解析结果：
+            - 将 path_values 更新到 values
+            - 将 query_values 更新到 values
+            - 将 header_values 更新到 values
+            - 将 cookie_values 更新到 values
+            - 将上述四类参数的校验错误追加到 errors
+
+        13. 判断 dependant.body_params 是否存在：
+            - 如果存在：
+                - 调用 request_body_to_args 解析请求体
+                - 传入 Body 参数定义 body_fields
+                - 传入实际请求体 received_body
+                - 传入 embed_body_fields 配置
+                - 获取 body_values 和 body_errors
+                - 将 body_values 更新到 values
+                - 将 body_errors 追加到 errors
+
+        14. 注入 HTTP 连接对象：
+            - 如果 dependant.http_connection_param_name 存在：
+                - 将当前 request 保存到对应的 values 参数中
+
+        15. 注入 Request 或 WebSocket 对象：
+            - 如果定义了 Request 参数，且当前 request 是 Request 类型：
+                - 将 request 保存到对应的 values 参数中
+            - 否则，如果定义了 WebSocket 参数，且当前 request 是 WebSocket 类型：
+                - 将 request 保存到对应的 values 参数中
+
+        16. 注入后台任务对象：
+            - 如果定义了 BackgroundTasks 参数：
+                - 如果 background_tasks 为空：
+                    - 创建一个新的 BackgroundTasks 对象
+                - 将 background_tasks 保存到对应的 values 参数中
+
+        17. 注入 Response 对象：
+            - 如果定义了 Response 参数：
+                - 将当前 response 保存到对应的 values 参数中
+
+        18. 注入安全作用域：
+            - 如果定义了 SecurityScopes 参数：
+                - 获取当前依赖树中的 OAuth 作用域
+                - 创建 SecurityScopes 对象
+                - 将其保存到对应的 values 参数中
+
+        19. 返回 SolvedDependency 对象：
+            - values：所有成功解析和注入的参数
+            - errors：依赖解析和请求参数校验错误
+            - background_tasks：后台任务对象
+            - response：当前响应对象
+            - dependency_cache：更新后的依赖缓存
+        ```
+    """
     request_astack = request.scope.get("fastapi_inner_astack")
     assert isinstance(request_astack, AsyncExitStack), (
         "fastapi_inner_astack not found in request scope"
@@ -985,11 +1163,52 @@ def _request_param_model_to_args(
                 )
     return v_, errors_
 
-
 def request_params_to_args(
     fields: Sequence[ModelField],
     received_params: Mapping[str, Any] | QueryParams | Headers,
 ) -> tuple[dict[str, Any], list[Any]]:
+    """
+    input:
+        1. fields：需要解析的参数定义列表
+        2. received_params：HTTP 请求中实际收到的参数
+    output:
+        1. values：解析成功的参数字典
+        2. errors：参数校验失败的错误列表
+    description:
+        请求参数解析
+        ```text
+        创建一个空字典 values，用来保存成功的参数
+        创建一个空列表 errors，用来保存校验错误
+        如果没有需要解析的参数：
+            直接返回 values 和 errors
+        遍历 fields 中的每一个参数定义：
+            判断当前参数是否属于组合参数模型
+            如果是组合参数模型：
+                调用组合参数解析方法
+                获取解析结果和错误信息
+            如果不是组合参数模型：
+                获取当前参数支持的别名
+                从别名中选择一个：
+                    优先选择 HTTP 请求中实际存在的别名
+                    如果都不存在，则选择默认别名
+                根据当前参数定义和选定的别名：
+                    从 HTTP 请求中提取实际参数值
+                获取当前参数的来源信息：
+                    Path、Query 或 Header
+                根据参数来源和别名：
+                    构造错误定位信息
+                将提取到的参数值交给校验方法：
+                    根据参数定义进行类型转换
+                    检查参数是否满足校验规则
+                    返回校验结果和错误信息
+            如果当前参数存在校验错误：
+                将错误信息追加到 errors
+            否则：
+                将校验成功的参数保存到 values
+                使用 Python 函数中的参数名称作为字典键
+        返回 values 和 errors
+        ```text
+    """
     values: dict[str, Any] = {}
     errors: list[Any] = []
     if not fields:

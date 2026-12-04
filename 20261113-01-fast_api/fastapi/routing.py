@@ -2381,6 +2381,48 @@ class _FrontendRouteGroup(BaseRoute):
         dependency_overrides_provider: Any | None,
         embed_body_fields: bool,
     ) -> AsyncGenerator[SolvedDependency]:
+        """
+        description:
+            FastAPI 内部异步生成器函数，用于解析、执行路由依赖项，管理依赖对应的异步上下文栈；
+            保存并恢复 scope 里的栈标记，校验依赖解析结果，产生解析完成的依赖结果。
+
+        input:
+            1. scope: ASGI scope 对象，承载请求上下文信息
+            2. receive: ASGI receive 可调用对象，读取请求流
+            3. send: ASGI send 可调用对象，发送响应流
+            4. dependant: Dependant 实例，描述当前要解析的依赖树
+            5. dependency_overrides_provider: 依赖覆盖提供者，用于单元测试替换依赖，可为 None
+            6. embed_body_fields: 布尔标记，控制是否把 body 字段嵌入到依赖参数解析
+
+        output:
+            1. AsyncGenerator[SolvedDependency]: 异步生成器，产出 SolvedDependency 对象，包含解析完成的依赖值、校验错误等信息
+
+        execution flow:
+
+        ```text
+            初始化 Request 对象，保存 scope 中原有的两个栈标记
+                用 scope 构造 FastAPI Request 实例
+                读取 scope 上 fastapi_inner_astack、fastapi_function_astack 旧值，用于后续恢复
+
+            进入 try 块，创建两层 AsyncExitStack 上下文管理器
+                外层 request_stack：绑定到 scope["fastapi_inner_astack"]
+                内层 function_stack：绑定到 scope["fastapi_function_astack"]
+                两层栈负责自动管理依赖里的 async context manager
+
+            调用 solve_dependencies 执行依赖解析
+                传入 request、dependant、栈实例、覆盖配置、embed_body_fields
+                获取 solved_result 解析结果
+
+            校验解析结果，存在校验错误则抛出 RequestValidationError
+                如果 solved_result.errors 非空，抛出请求校验异常
+
+            yield 产出解析完成的 solved_result
+                交给上层继续处理路由函数
+
+            finally 块恢复 scope 状态（无论是否异常都会执行）
+                如果原先 fastapi_inner_astack 不存在，则从 scope 删除该 key；否则回写旧值
+                如果原先 fastapi_function_astack 不存在，则从 scope 删除该 key；否则回写旧值
+    """
         request = Request(scope, receive, send)
         previous_inner_astack = scope.get("fastapi_inner_astack", _SCOPE_MISSING)
         previous_function_astack = scope.get("fastapi_function_astack", _SCOPE_MISSING)
