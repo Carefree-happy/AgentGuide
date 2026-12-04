@@ -320,6 +320,7 @@ def get_dependant(
         own_oauth_scopes=own_oauth_scopes,
         parent_oauth_scopes=parent_oauth_scopes,
     )
+    # 先合并权限范围，再提取路径占位名，再拿到接口函数全部参数，准备挨个分析参数来源
     current_scopes = (parent_oauth_scopes or []) + (own_oauth_scopes or [])
     path_param_names = get_path_param_names(path)
     endpoint_signature = get_typed_signature(call)
@@ -430,6 +431,18 @@ def analyze_param(
         use_annotation = annotation
         type_annotation = annotation
     # Extract Annotated info
+    # 这一段就是 `analyze_param` 里专门处理 **`Annotated`** 的逻辑，精简说流程：
+    # 1. 如果这个参数注解是 `Annotated[T, ...]`
+    # - 把里面拆开：第一个元素 `annotated_args[0]` = 真正业务类型；后面全部是附加标记。
+    # - 从后面这些标记里筛出 FastAPI 关心的：`Param / Body / Depends`（就是 Query、Path、Header、Body 这类）。
+    # - 如果找到多个，**取最后那一个生效**，其余忽略。
+    # 2. 如果拿到的是 `FieldInfo`（Query / Path / Header / Body 都属于这类）
+    # - 复制一份，避免改到原对象。
+    # - 强制规则：**不要在 `Annotated(..., Query(default=xxx))` 里面写默认值**；默认值必须用函数参数 `=` 写（`age: Annotated[int, Query()] = 18`）。
+    # - 然后把函数签名上的 `value`（也就是 `=18` 这个默认值）塞给 `field_info.default`。
+    # - Path 参数有默认值直接报错。
+    # 3. 如果拿到的是 `Depends`
+    # - 直接把这个 `depends` 拿出来，标记这个参数是依赖注入。
     if get_origin(use_annotation) is Annotated:
         annotated_args = get_args(annotation)
         type_annotation = annotated_args[0]

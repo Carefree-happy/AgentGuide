@@ -1,10 +1,10 @@
-from app.fastapi.applications import FastAPI
+from fastapi.applications import FastAPI
 
 app = FastAPI()
 
 @app.get("/hi")
 def hi():
-    return {"ok": True}
+    return {"ok": True, "received": "Hello, sunshine! "}
 
 if __name__ == "__main__":
     import uvicorn

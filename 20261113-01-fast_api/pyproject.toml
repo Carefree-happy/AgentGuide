@@ -2,7 +2,15 @@
 name = "fast-api-20261203"
 version = "0.1.0"
 requires-python = ">=3.11"
-dependencies = ["fastapi[standard]"]
+dependencies = [
+    "annotated-doc>=0.0.7",
+    "opentelemetry-api>=1.45.3",
+    "opentelemetry-exporter-otlp>=1.45.3",
+    "opentelemetry-sdk>=1.45.3",
+    "pydantic>=2.14.4",
+    "starlette>=1.10.0",
+    "uvicorn>=0.55.0",
+]
 
 [dependency-groups]
 dev = []
