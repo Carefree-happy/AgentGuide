@@ -3,36 +3,75 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd -P)"
 
+if [ $# -lt 1 ]; then
+  echo "👉 用法: $0 <项目模糊名>"
+  exit 1
+fi
+
+TARGET_KEY="$1"
+echo "===== 开始 ====="
+echo "输入关键词：$TARGET_KEY"
+
+echo "👉 正在执行 find 命令..."
+CANDIDATES=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+  echo "✅ 读到候选：$line"
+  CANDIDATES+=("$line")
+done < <(
+    find . -maxdepth 1 -type d -name "*${TARGET_KEY}*" |
+    grep -v '^\./\.'
+)
+
+COUNT="${#CANDIDATES[@]}"
+echo "👉 候选总数：$COUNT"
+
+if [ "$COUNT" -eq 0 ]; then
+  echo "❌ 0 个匹配，退出"
+  exit 1
+fi
+
+if [ "$COUNT" -ge 2 ]; then
+  echo "⚠️ 多个匹配："
+  for item in "${CANDIDATES[@]}"; do
+    echo "  - $item"
+  done
+  echo "退出"
+  exit 1
+fi
+
+PROJ_DIR="${CANDIDATES[0]}"
+echo "🎉 唯一匹配到：$PROJ_DIR"
+PROJ_DIR="${PROJ_DIR#./}"
+ABS_DIR="$(cd -- "$PROJ_DIR" && pwd)"
+echo "绝对路径：$ABS_DIR"
+cd -- "$ABS_DIR"
+echo "cd 返回码：$?"
+echo "脚本内当前目录：$(pwd)"
+echo "===== 查找流程结束 ====="
+
 tree_content=$(cat <<'EOF'
-├── .env
+├── app/
+│   ├── main.py
+│   ├── models/
+│   │   ├── product.py
+│   │   └── order.py
+│   ├── schemas/
+│   │   ├── product.py
+│   │   └── order.py
+│   ├── routers/
+│   │   ├── products.py
+│   │   └── orders.py
+│   ├── services/
+│   │   └── order_service.py
+│   └── dependencies/
+│       └── common.py
+├── tests/
+│   ├── test_products.py
+│   ├── test_orders.py
+│   ├── test_validation_errors.py
+│   └── test_response_validation.py
 ├── requirements.txt
-├── main.py                 # 入口：批量导入文档
-├── config.py               # 全局配置｜解析器开关、降级策略、chunk参数
-├── parsers/
-│   ├── __init__.py
-│   ├── base_parser.py      # 解析器抽象基类（统一接口，重点！）
-│   ├── mineru_parser.py
-│   ├── docling_parser.py
-│   └── unstructured_parser.py
-├── loaders/
-│   ├── __init__.py
-│   ├── base_loader.py
-│   ├── mineru_loader.py
-│   ├── docling_loader.py
-│   └── unstructured_loader.py
-├── chunking/
-│   ├── __init__.py
-│   ├── strategy.py         # 分块策略工厂：根据文档类型自动选分块器
-│   └── filters.py          # 文本清洗、页眉页脚过滤、脏块过滤
-├── utils/
-│   ├── __init__.py
-│   ├── logger.py
-│   ├── cache.py            # 解析缓存，避免重复跑GPU解析
-│   └── eval_helper.py      # 简单解析质量评测脚本
-├── data/
-│   ├── raw/                # 原始文件：pdf / md
-│   └── parsed/             # 各个parser输出缓存目录
-└── vector_store/           # chroma持久化目录（gitignore）
+└── README.md
 EOF
 )
 
@@ -41,9 +80,12 @@ declare -a path_stack=()
 
 should_skip() {
     local file_name="$1"
+    local target_path="$2"
     local skipped_file
     for skipped_file in "${skip_files[@]}"; do
-        [[ "$file_name" == "$skipped_file" ]] && return 0
+        if [[ "$file_name" == "$skipped_file" && -e "$target_path" ]]; then
+            return 0
+        fi
     done
     return 1
 }
@@ -84,7 +126,7 @@ while IFS= read -r line; do
 
     if [[ "$entry" == */ ]]; then
         dir_name="${entry%/}"
-        target_dir="$SCRIPT_DIR${base_path:+/$base_path}/$dir_name"
+        target_dir="$PWD${base_path:+/$base_path}/$dir_name"
         if [[ -d "$target_dir" ]]; then
             printf 'ℹ️ 已存在，跳过目录：%s\n' "${target_dir#"$SCRIPT_DIR"/}"
         else
@@ -96,12 +138,13 @@ while IFS= read -r line; do
     fi
 
     file_name="$entry"
-    if should_skip "$file_name"; then
+    target_file="$PWD${base_path:+/$base_path}/$file_name"
+
+    if should_skip "$file_name" "$target_file"; then
         printf '⏭️ 跳过保留文件：%s\n' "$file_name"
         continue
     fi
 
-    target_file="$SCRIPT_DIR${base_path:+/$base_path}/$file_name"
     if [[ -e "$target_file" ]]; then
         printf 'ℹ️ 已存在，跳过文件：%s\n' "${target_file#"$SCRIPT_DIR"/}"
     else
@@ -111,4 +154,4 @@ while IFS= read -r line; do
     fi
 done <<< "$tree_content"
 
-printf '\n✅ 完成！已有文件保持不变，main.py 和 requirements.txt 未修改。\n'
+printf '\n✅ 完成！\n'

@@ -268,3 +268,43 @@ python -m pip list | grep garmin
 **激活之后再检查命令位置**
 which gc-personal
 **运行**
+
+# 固定函数解析结构
+
+def some_function(...):
+    """
+    description:
+        函数整体功能说明。
+
+    input:
+        1. 参数一：说明
+        2. 参数二：说明
+
+    output:
+        1. 返回值一：说明
+        2. 返回值二：说明
+
+    execution flow:
+
+    ```text
+    第一个执行步骤说明
+        子步骤说明
+        子步骤说明
+
+    第二个执行步骤说明
+        子步骤说明
+            进一步说明
+    ```
+    """
+
+# No module named pip
+
+``` shell
+<!-- Python 3.4+ 自带，离线引导安装 pip -->
+python3 -m ensurepip --upgrade
+<!-- `--default-pip` 会同时生成 `pip` 快捷命令 -->
+python3 -m ensurepip --default-pip
+<!--  装好后验证 -->
+python3 -m pip --version
+```
+

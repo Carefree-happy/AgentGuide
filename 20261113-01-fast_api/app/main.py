@@ -1,10 +1,24 @@
 from fastapi import FastAPI
+from pydantic import BaseModel, Field, field_validator
+from typing import Optional
 
 app = FastAPI()
 
-@app.get("/hi")
-def hi():
-    return {"ok": True, "received": "Hello, sunshine! "}
+class UserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=20)
+    password: str = Field(min_length=8)
+    age: Optional[int] = Field(default=None, ge=18)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value):
+        if not value.isalnum():
+            raise ValueError("用户名只能包含字母和数字")
+        return value
+
+@app.post("/users")
+def create_user(user: UserCreate):
+    return {"ok": True, "user": user.dict()}
 
 if __name__ == "__main__":
     import uvicorn

@@ -633,8 +633,37 @@ FastAPI 的请求参数处理机制可以归纳为三个核心阶段：
 - solve_dependencies 统一协调参数和依赖求解。
 - RequestValidationError 负责将校验失败交给异常处理机制。
 
-3. Day 3：Pydantic 数据校验
+# Day 3：Pydantic 数据校验
 
+# 安装依赖
+
+``` shell
+# 检查 Rust
+rustc --version
+cargo --version
+# 安装 Maturin
+python -m pip install maturin
+
+# 进入源码目录
+cd pydantic-core
+# 编译并安装到当前虚拟环境
+maturin develop
+
+类型与字段定义	BaseModel、Field、Annotated、FieldInfo
+Schema 生成	GenerateSchema、__get_pydantic_core_schema__
+递归模型	definition_reference_schema、model_rebuild
+延迟构建	MockValSer、__pydantic_complete__
+校验器创建	create_schema_validator、SchemaValidator
+插件机制	PydanticPluginProtocol、生命周期 handler
+运行时校验	validate_python、validate_assignment
+序列化机制	TypeAdapter、SchemaSerializer、dump_python
+FastAPI 集成	ModelField、请求校验、响应校验、422 / 500
+
+三层架构认识：
+1. 声明层：Python 类型注解和 Field 元数据如何表达数据规则。
+2. 构建层：Pydantic 如何把声明转换为 CoreSchema，再编译成 Validator / Serializer。
+3. 执行层：数据如何进入校验器、产生结果，以及如何被 FastAPI 集成到 HTTP 请求和响应中。
+```
 
 
 
