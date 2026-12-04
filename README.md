@@ -32,6 +32,8 @@
 
 学习AgentGuide
 
+
+
 # 项目脚手架
 project
 ├── app/
@@ -47,7 +49,9 @@ project
 
 `uv sync` 默认会安装 dev 组；上线时可用 `uv sync --no-dev` 去掉测试依赖
 
+**启动 ASGI 服务器 uvicorn，加载你导出的 ASGI application 对象 `app`，开启端口监听、接收 HTTP 请求。**
 `uv run uvicorn app.main:app --reload               # 跑主程序`
+
 `uv run pytest                                      # 跑全部`
 `uv run pytest tests/test_main.py::test_read_root   # 只跑一个`
 `uv run pytest --cov=app --cov-report=term-missing  # 带覆盖率`
@@ -58,7 +62,7 @@ project
 
 [agent-demo 项目地址](https://agent-demo.fastapicloud.dev/)
 
-单独运行 python 程序
+**用 Python 解释器直接执行模块**
 
 `uv run python app/main.py`
 
