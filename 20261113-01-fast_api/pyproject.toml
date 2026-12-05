@@ -5,16 +5,20 @@ requires-python = ">=3.11"
 dependencies = [
     "annotated-doc>=0.0.7",
     "annotated-types>=0.8.0",
+    "httpx>=0.29.0",
     "opentelemetry-api>=1.45.3",
     "opentelemetry-exporter-otlp>=1.45.3",
     "opentelemetry-sdk>=1.45.3",
+    "pytest>=9.2.0",
     "starlette>=1.10.0",
     "typing-inspection>=0.4.5",
     "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]
-dev = []
+dev = [
+    "poethepoet>=0.49.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -23,3 +27,12 @@ addopts = "-vs"
 
 [tool.fastapi]
 entrypoint = "app.main:app"
+
+[tool.poe.tasks]
+dev = "uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+start = "uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+[[tool.uv.index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
