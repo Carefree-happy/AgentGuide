@@ -219,6 +219,7 @@ docker compose build
 docker compose up -d
 
 # 关掉旧的虚拟环境
+- source .venv/bin/activate
 - deactivate
 - uv run python -m app.main
 
@@ -309,3 +310,145 @@ python3 -m pip --version
 ```
 
 # LangChain Docs
+
+感觉这个部分很新，可以新建个项目跟着走，主要是玩起来，形成自己的感觉
+
+还有一个事情，没想好怎么处理429的问题，计时重发，不知道如何确认第二次请求的幂等性
+
+[ai-agent-book](https://waylandz.com/ai-agent-book/)
+
+如果原程序不能运行，就用其他的替换
+
+每天完成基本的agent学习任务之后，稍微看一点Java，改一改项目，找一找项目中的问题，然后记录下来，明天再改，这样就能保证每天都能学到一些项目的东西
+
+# Advanced RAG 与生产级向量数据库 ✅ ❌
+【❌】检查 LlamaIndex 之前的逻辑
+【❌】实现 HyDE, Multi-Query 等查询改写策略
+【❌】实现 BM25 + Embedding 混合检索，并集成 Reranker
+【❌】学习 RAG 核心评估指标，并用 RAGAs 评估优化前后的系统性能
+【❌】使用 Docker 部署 Milvus，并掌握其 Python SDK
+【❌】使用 Unstructured/MinerU 解析包含表格、图片的复杂 PDF
+
+[unstructured](https://github.com/Unstructured-IO/unstructured) 将原文拆成元素、识别类型、提取 metadata
+[MinerU](https://github.com/Unstructured-IO/mineru) 将拆分后的元素进行结构化，提取出表格、图片、标题、正文等
+[unstructured-transform](https://github.com/Unstructured-IO/unstructured-transform) 将结构化后的数据转换为 Markdown、JSON、SQL 等格式
+[unstructured-api](https://github.com/Unstructured-IO/unstructured-api) 将上述功能封装成 API 服务，方便用户调用
+
+# unstructured 相关
+- Docker 基础操作
+``` shell
+基本流程 docker pull → docker run → docker ps → docker logs → 测试接口 → stop → rm（不用了）
+
+1. 准备 docker
+# 查看版本
+docker --version
+docker info
+# 拉取镜像
+docker pull downloads.unstructured.io/unstructured-io/unstructured-api:latest
+
+2. 运行容器
+docker run -d \
+  -p 8000:8000 \
+  --name unstructured-api \
+  downloads.unstructured.io/unstructured-io/unstructured-api:latest \
+  --host 0.0.0.0 --port 8000
+
+docker run -d \
+  -p 6333:6333 \
+  -p 6334:6334 \
+  -v ./qdrant_storage:/qdrant/storage \
+  qdrant/qdrant
+
+docker run -d \
+  -p 11434:11434 \
+  -v ./ollama_models:/root/.ollama \
+  ollama/ollama
+
+docker exec -it a63a41590509 ollama pull bge-m3
+docker exec -it a63a41590509 ollama pull qwen2.5:7b
+
+docker exec -it a63a41590509 ollama list
+
+3. 查看容器
+- 正在运行的容器
+docker ps
+- 包括已经停止的
+docker ps -a
+- 本地已经下载好的镜像列表
+docker images
+
+4. 看日志（非常常用，排查报错）
+docker logs unstructured-api
+- 持续刷新日志
+docker logs -f unstructured-api
+- 进入容器内部（调试）
+docker exec -it unstructured-api /bin/bash
+
+5. 测试接口
+- 打包文件
+curl -X POST "http://localhost:8000/general/v0/general" \
+  -H "accept: application/json" \
+  -F "files=@data/bin.txt" \
+  > cache/bin.txt.result.json
+
+curl -X POST "http://localhost:8000/general/v0/general" \
+  -H "accept: application/json" \
+  -F "files=@data/ACME.pdf" \
+  > cache/ACME.pdf.result.json
+
+6. 停止 / 启动 / 重启容器 unstructured-api quirky_cori hungry_elbakyan
+docker stop unstructured-api
+docker start unstructured-api
+docker restart unstructured-api
+
+7. 删除（区分清楚！）
+- 删除容器（实例，停掉之后才能删）：
+docker rm unstructured-api
+- 删除镜像（安装包，所有依赖它的容器都删掉之后才能删）：
+docker rmi downloads.unstructured.io/unstructured-io/unstructured-api:latest
+```
+
+``` shell
+# 格式化文档
+jq . cache/bin.txt.result.json > cache/bin.txt.result.formatted.json
+
+jq . cache/ACME.pdf.result.json > cache/ACME.pdf.result.formatted.json
+```
+
+[本地 qdrant dashboard](http://localhost:6333/dashboard?utm_source=chatgpt.com#/collections)
+
+# Agent 开发与 Tool Calling
+【❌】理解 ReAct 框架，并运行一个 LangChain 官方的 Agent 示例
+【❌】编写一个查询天气的自定义工具，并集成到 Agent 中
+【❌】构建一个能根据自然语言查询数据库的 SQL Agent
+【❌】使用 OpenAI API 实现一个能根据用户问题调用函数的 Agent
+【❌】用消息状态、thread_id 和 checkpointer 保存会话，验证线程隔离与恢复
+【❌】通过 middleware 返回可诊断的工具失败；区分可重试错误与业务失败
+
+# 系统性能优化
+【❌】学习使用 cProfile, py-spy 等工具分析现有 Agent 系统的性能瓶颈
+【❌】为 Agent 系统添加 Redis 缓存，缓存 LLM 响应
+【❌】将系统中 I/O 密集型操作 (如 API 调用) 改造为异步
+【❌】实现 Embedding 和 Reranker 的批处理，提升吞吐量
+【❌】使用 vLLM 部署一个开源模型 (如 Llama 3)，并测试其吞吐量
+【❌】使用 locust 或 jmeter 对优化前后的系统进行压测，并记录 QPS, P99 等指标
+
+# 监控、可观测性与部署
+【❌】LangSmith 集成到现有 Agent 应用中，分析调用链路
+【❌】暴露 API 的 QPS, 延迟, 错误率等核心指标
+【❌】安装 Grafana，并创建一个简单的监控大盘来展示 Prometheus 指标
+【❌】为 FastAPI 应用编写 Dockerfile 并成功构建镜像吐量
+【❌】编写 docker-compose.yml 文件，一键启动整个应用栈
+【❌】配置应用将日志输出为 JSON 格式，为接入 ELK 做准备
+【❌】模拟一次线上故障，并使用本周学习的工具链进行问题定位
+
+# Multi-Agent 系统开发
+【❌】学习 ConversableAgent, GroupChat 等核心概念，并运行官方示例
+【❌】实现一个"研究员-程序员-测试员"的 Multi-Agent 系统
+【❌】学习 Agent, Task, Crew, Process 的概念，并运行官方示例
+【❌】实现一个"旅行规划师-本地向导-预订专员"的 Multi-Agent 系统
+【❌】对比 AutoGen 和 CrewAI 的设计哲学、优缺点和适用场景
+
+# 工业级项目实战与面试准备
+【❌】企业级智能客服 RAG 系统
+【❌】Agent 驱动的自动化投研系统

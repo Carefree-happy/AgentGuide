@@ -10,6 +10,10 @@
 *data
 *hf_cache
 config.patch.yaml
+*ollama_models
+*scans
+*backups
+*executions
 
 # python common ignore
 # Credentials
