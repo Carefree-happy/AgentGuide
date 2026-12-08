@@ -457,7 +457,7 @@ ask_rag(question)
     │
     ├── 普通检索
     ├── Multi-Query
-    └── HyDE
+    ├── HyDE
     │
     ▼
 Qdrant检索
