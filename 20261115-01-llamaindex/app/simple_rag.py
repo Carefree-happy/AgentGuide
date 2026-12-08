@@ -360,7 +360,7 @@ if __name__ == "__main__":
     upsert_chunks_batch(chunk_list, md5)
     print("✅ 文档入库完成\n")
 
-    ans = ask_rag("阿宾和老师做爱在那一章？")
+    ans = ask_rag("文强为什么在考试时分心？")
     # ans = ask_rag("这份文档的作者获得过诺贝尔奖吗？")
     print("\n🤖 回答：")
     print(ans)

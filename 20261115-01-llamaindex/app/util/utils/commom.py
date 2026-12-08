@@ -1,0 +1,104 @@
+import hashlib, os, json, time, requests, uuid
+
+def file_md5(file_path: str) -> str:
+    h = hashlib.md5()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def load_json(path: str):
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+def save_json(path: str, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+# 
+def generate_point_id(file_md5, CHUNK_VERSION, EMBEDDING_MODEL_VERSION,chunk_index):
+    """
+    根据文件版本、分块版本、Embedding 模型版本和 Chunk 索引
+    生成确定性 UUID。
+    """
+    stable_key = (
+        f"{file_md5}:"
+        f"{CHUNK_VERSION}:"
+        f"{EMBEDDING_MODEL_VERSION}:"
+        f"{chunk_index}"
+    )
+
+    point_id = str(
+        uuid.uuid5(uuid.NAMESPACE_URL, stable_key)
+    )
+
+    return point_id, stable_key
+
+def parse_document_cached(file_path: str, md5: str, UNSTRUCTURED_URL: str, CACHE_DIR: str = "./cache"):
+    """"
+    解析文档，使用缓存避免重复解析
+
+    args:
+        file_path: 文档路径
+        md5: 文档的 md5 值，用于缓存命名
+        UNSTRUCTURED_URL: unstructured API 地址
+        CACHE_DIR: 缓存目录
+    return:
+        解析后的文档数据
+    """
+    cache_path = os.path.join(CACHE_DIR, f"{md5}.parsed.json")
+    cached = load_json(cache_path)
+    if cached is not None:
+        print("✅ 使用缓存：unstructured 解析结果")
+        return cached
+
+    t0 = time.time()
+    with open(file_path, "rb") as f:
+        resp = requests.post(UNSTRUCTURED_URL, files={"files": f})
+    resp.raise_for_status()
+    data = resp.json()
+    save_json(cache_path, data)
+    t1 = time.time()
+    print(f"⏱ unstructured 解析耗时：{t1 - t0:.2f} s")
+    return data
+
+def chunk_elements_cached(elements, md5: str, chunk_size=1600, CACHE_DIR: str = "./cache"):
+    """
+    将解析后的文档分块，使用缓存避免重复分块
+    args:
+        elements: 解析后的文档数据
+        md5: 文档的 md5 值，用于缓存命名
+        chunk_size: 分块大小，默认 1600 字符
+        CACHE_DIR: 缓存目录
+    return: 分块后的文档数据
+    """
+    cache_path = os.path.join(CACHE_DIR, f"{md5}.chunks.json")
+    cached = load_json(cache_path)
+    if cached is not None:
+        print("✅ 使用缓存：分块结果")
+        return cached
+
+    t0 = time.time()
+    chunks = []
+    buf = ""
+    meta = {"source": None, "page": None}
+    for el in elements:
+        text = el.get("text", "").strip()
+        if not text:
+            continue
+        meta["source"] = el.get("metadata", {}).get("filename")
+        meta["page"] = el.get("metadata", {}).get("page_number")
+        if len(buf) + len(text) > chunk_size:
+            chunks.append({"text": buf, "meta": meta.copy()})
+            buf = text
+        else:
+            buf += "\n" + text
+    if buf:
+        chunks.append({"text": buf, "meta": meta.copy()})
+    save_json(cache_path, chunks)
+    t1 = time.time()
+    print(f"⏱ 分块耗时：{t1 - t0:.2f} s，一共 {len(chunks)} 个 chunk")
+    return chunks
+
