@@ -10,17 +10,22 @@ def run_task():
     """
         知识库构建
     """
-    print("📚 开始构建知识库\n")
     os.makedirs(settings.CACHE_DIR, exist_ok=True)
     total_start = time.time()
-    init_collection(settings.COLLECTION_NAME, settings.VECTOR_SIZE)
+    print("📚 qdrant_client初始化\n")
+    init_collection(
+        settings.COLLECTION_NAME, 
+        settings.VECTOR_SIZE
+    )
     print("✅ 初始化完成\n")
     file = settings.FILE_PATH
     md5 = file_md5(file)
     print(f"文件 md5: {md5}")
+
     print("📄 开始解析文档\n")
     elems = parse_document_cached(file, md5, settings.UNSTRUCTURED_URL, settings.CACHE_DIR)
     print("✅ 文档解析完成\n")
+
     print("📦 开始入库\n")
     chunk_list = chunk_elements_cached(elems, md5, chunk_size=1600, CACHE_DIR=settings.CACHE_DIR)
     upsert_chunks_batch(chunk_list, md5, settings.COLLECTION_NAME, settings.CHUNK_VERSION, settings.EMBEDDING_MODEL_VERSION)

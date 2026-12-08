@@ -36,19 +36,19 @@ def generate_point_id(file_md5, CHUNK_VERSION, EMBEDDING_MODEL_VERSION,chunk_ind
 
     return point_id, stable_key
 
-def parse_document_cached(file_path: str, md5: str, UNSTRUCTURED_URL: str, CACHE_DIR: str = "./cache"):
+def parse_document_cached(file_path: str, md5: str, unstructured_url: str, cache_dir: str = "./cache"):
     """"
     解析文档，使用缓存避免重复解析
 
     args:
         file_path: 文档路径
         md5: 文档的 md5 值，用于缓存命名
-        UNSTRUCTURED_URL: unstructured API 地址
-        CACHE_DIR: 缓存目录
+        unstructured_url: unstructured API 地址
+        cache_dir: 缓存目录
     return:
         解析后的文档数据
     """
-    cache_path = os.path.join(CACHE_DIR, f"{md5}.parsed.json")
+    cache_path = os.path.join(cache_dir, f"{md5}.parsed.json")
     cached = load_json(cache_path)
     if cached is not None:
         print("✅ 使用缓存：unstructured 解析结果")
@@ -56,7 +56,7 @@ def parse_document_cached(file_path: str, md5: str, UNSTRUCTURED_URL: str, CACHE
 
     t0 = time.time()
     with open(file_path, "rb") as f:
-        resp = requests.post(UNSTRUCTURED_URL, files={"files": f})
+        resp = requests.post(unstructured_url, files={"files": f})
     resp.raise_for_status()
     data = resp.json()
     save_json(cache_path, data)
@@ -64,17 +64,17 @@ def parse_document_cached(file_path: str, md5: str, UNSTRUCTURED_URL: str, CACHE
     print(f"⏱ unstructured 解析耗时：{t1 - t0:.2f} s")
     return data
 
-def chunk_elements_cached(elements, md5: str, chunk_size=1600, CACHE_DIR: str = "./cache"):
+def chunk_elements_cached(elements, md5: str, chunk_size=1600, cache_dir: str = "./cache"):
     """
     将解析后的文档分块，使用缓存避免重复分块
     args:
         elements: 解析后的文档数据
         md5: 文档的 md5 值，用于缓存命名
         chunk_size: 分块大小，默认 1600 字符
-        CACHE_DIR: 缓存目录
+        cache_dir: 缓存目录
     return: 分块后的文档数据
     """
-    cache_path = os.path.join(CACHE_DIR, f"{md5}.chunks.json")
+    cache_path = os.path.join(cache_dir, f"{md5}.chunks.json")
     cached = load_json(cache_path)
     if cached is not None:
         print("✅ 使用缓存：分块结果")

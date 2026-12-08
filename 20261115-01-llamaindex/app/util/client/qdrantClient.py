@@ -10,11 +10,11 @@ from app.util.config.settings import settings
 
 qdrant_client = QdrantClient(url="localhost", grpc_port=6333)
 
-def init_collection(COLLECTION_NAME, VECTOR_SIZE):
-    if not qdrant_client.collection_exists(COLLECTION_NAME):
+def init_collection(collection_name, size):
+    if not qdrant_client.collection_exists(collection_name):
         qdrant_client.create_collection(
-            collection_name=COLLECTION_NAME,
-            vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE)
+            collection_name,
+            vectors_config=VectorParams(size, distance=Distance.COSINE)
         )
 
 def upsert_chunks_batch(

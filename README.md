@@ -438,6 +438,18 @@ hyde
 hyde + pre prompts
     {'prompt_tokens': 6554, 'completion_tokens': 488, 'total_tokens': 7042} 51s 回答不知道
 
+qdrant初始化
+    │
+    ▼
+ 解析文档
+    │
+    ▼
+ 文档分块
+    │
+    ▼
+ 文档入库
+    │
+    ▼
 ask_rag(question)
     │
     ▼
@@ -448,7 +460,7 @@ ask_rag(question)
     └── HyDE
     │
     ▼
-Qdrant 检索
+Qdrant检索
     │
     ▼
 结果去重与排序
