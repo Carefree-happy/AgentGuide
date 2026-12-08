@@ -1,4 +1,5 @@
 import time
+from typing import Literal, Optional
 
 from app.util.agents.llm import llm
 from app.util.strategy.query import search_context, multi_query_search, hyde_search
@@ -6,7 +7,9 @@ from app.util.config.settings import settings
 from app.util.agents.llm_retry import call_with_retry
 from app.util.utils.commom import inspect_results
 
-def ask_rag(question: str, strategy: str = "normal", top_k: int = 5) -> str:
+RagStrategy = Literal["normal", "multi_query", "hyde"]
+
+def ask_rag(question: str, strategy: Optional[RagStrategy] = "normal", top_k: int = 5) -> str:
     t0 = time.time()
     # 1. 根据策略选择检索方式
     if strategy == "normal":

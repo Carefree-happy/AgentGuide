@@ -1,4 +1,5 @@
 import time, os
+from typing import Literal
 from app.util.config.settings import settings
 from app.util.client.qdrantClient import init_collection, upsert_chunks_batch
 from app.util.utils.commom import file_md5, parse_document_cached, chunk_elements_cached
@@ -24,20 +25,12 @@ def run_task():
     chunk_list = chunk_elements_cached(elems, md5, chunk_size=1600, CACHE_DIR=settings.CACHE_DIR)
     upsert_chunks_batch(chunk_list, md5, settings.COLLECTION_NAME, settings.CHUNK_VERSION, settings.EMBEDDING_MODEL_VERSION)
     print("✅ 文档入库完成\n")
-    question = settings.QUESTION
-    # ans = ask_rag(
-    #     question,
-    #     strategy="normal"
-    # )
 
-    # ans = ask_rag(
-    #     question,
-    #     strategy="multi_query"
-    # )
+    question = settings.QUESTION
 
     ans = ask_rag(
         question,
-        strategy="hyde"
+        strategy="normal"
     )
 
     print("\n🤖 回答：")

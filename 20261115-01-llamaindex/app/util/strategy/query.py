@@ -9,6 +9,12 @@ from app.util.agents.llm_retry import call_with_retry
 """
 def search_context    
     ...
+def multi_query_search
+        generate search queries list
+    ...
+def hyde_search
+        generate Search text
+    ...
 """
 def search_context(
     query,
