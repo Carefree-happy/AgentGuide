@@ -102,3 +102,18 @@ def chunk_elements_cached(elements, md5: str, chunk_size=1600, CACHE_DIR: str = 
     print(f"⏱ 分块耗时：{t1 - t0:.2f} s，一共 {len(chunks)} 个 chunk")
     return chunks
 
+def inspect_results(strategy, results):
+    """
+    打印检索结果
+    args:
+        strategy: 检索策略
+        results: 检索结果
+    """
+    print(f"\n========== {strategy} ==========")
+
+    for i, item in enumerate(results, 1):
+        print(f"\n--- Result {i} ---")
+        print("ID:", item.get("_id"))
+        print("Score:", item.get("_score"))
+        print("Chunk:", item.get("chunk_index"))
+        print("Text:", item.get("text", "")[:500])

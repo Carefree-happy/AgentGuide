@@ -5,14 +5,14 @@ from app.util.utils.commom import generate_point_id
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct
 
-from app.util.client.embedClient import embed_batch
+from app.util.client.embedClient import embedding_batch
 from app.util.config.settings import settings
 
-client = QdrantClient(url="localhost", grpc_port=6333)
+qdrant_client = QdrantClient(url="localhost", grpc_port=6333)
 
 def init_collection(COLLECTION_NAME, VECTOR_SIZE):
-    if not client.collection_exists(COLLECTION_NAME):
-        client.create_collection(
+    if not qdrant_client.collection_exists(COLLECTION_NAME):
+        qdrant_client.create_collection(
             collection_name=COLLECTION_NAME,
             vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE)
         )
@@ -50,7 +50,7 @@ def upsert_chunks_batch(
     for i in range(0, len(all_ids), settings.RETRIEVE_BATCH_SIZE):
         batch_ids = all_ids[i:i + settings.RETRIEVE_BATCH_SIZE]
 
-        records = client.retrieve(
+        records = qdrant_client.retrieve(
             collection_name=COLLECTION_NAME,
             ids=batch_ids,
             with_payload=False,
@@ -87,7 +87,7 @@ def upsert_chunks_batch(
         ]
 
         # Embedding
-        batch_vecs = embed_batch(batch_texts)
+        batch_vecs = embedding_batch(batch_texts)
 
         # 数量校验
         if len(batch_vecs) != len(batch_items):
@@ -126,7 +126,7 @@ def upsert_chunks_batch(
 
             batch_points = points[j:j + settings.UPSERT_BATCH_SIZE]
 
-            client.upsert(
+            qdrant_client.upsert(
                 collection_name=COLLECTION_NAME,
                 points=batch_points,
                 wait=True
@@ -194,33 +194,54 @@ def compress_context(results: list[dict]) -> str:
 
     return "\n\n".join(context_parts)
 
-def search_context(query: str, COLLECTION_NAME, top_k=3):
-    """
-    检索上下文，并返回最相近的结果。
-    """
-    t0 = time.time()
-    vec = embed_batch([query])[0]
-    res = client.query_points(
+# def search_context(query: str, COLLECTION_NAME, top_k=3):
+#     """
+#     检索上下文，并返回最相近的结果。
+#     """
+#     t0 = time.time()
+#     vec = embedding_batch([query])[0]
+#     res = qdrant_client.query_points(
+#         collection_name=COLLECTION_NAME,
+#         query=vec,
+#         limit=top_k,
+#         with_payload=True,
+#     )
+#     t1 = time.time()
+#     print(f"⏱ 提问向量化 + 检索耗时：{t1 - t0:.2f} s")
+#     print("res 类型:", type(res))
+#     print("res.points 类型:", type(res.points))
+#     print("结果数量:", len(res.points))
+
+#     for i, point in enumerate(res.points, 1):
+#         print(f"\n========== 检索结果 {i} ==========")
+#         print("ID:", point.id)
+#         print("Score:", point.score)
+#         print("Source:", point.payload.get("source"))
+#         print("Page:", point.payload.get("page"))
+#         print("Text:", point.payload.get("text", "")[:500])
+
+#     return [
+#         point.payload or {}
+#         for point in res.points
+#     ]
+
+def search_by_vector(
+    vector,
+    COLLECTION_NAME,
+    top_k=3
+):
+    res = qdrant_client.query_points(
         collection_name=COLLECTION_NAME,
-        query=vec,
+        query=vector,
         limit=top_k,
         with_payload=True,
     )
-    t1 = time.time()
-    print(f"⏱ 提问向量化 + 检索耗时：{t1 - t0:.2f} s")
-    print("res 类型:", type(res))
-    print("res.points 类型:", type(res.points))
-    print("结果数量:", len(res.points))
-
-    for i, point in enumerate(res.points, 1):
-        print(f"\n========== 检索结果 {i} ==========")
-        print("ID:", point.id)
-        print("Score:", point.score)
-        print("Source:", point.payload.get("source"))
-        print("Page:", point.payload.get("page"))
-        print("Text:", point.payload.get("text", "")[:500])
 
     return [
-        point.payload or {}
+        {
+            **(point.payload or {}),
+            "_score": point.score,
+            "_id": str(point.id)
+        }
         for point in res.points
     ]

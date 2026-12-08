@@ -53,7 +53,23 @@ def run_task():
     16. 文强家住在哪里？
     """
     # ans = ask_rag("依违反住宿公约第一条，不能带男朋友回家，依的舍友是谁？")
-    ans = ask_rag("安安跟阿宾发生了啥？")
+    # question = "安安跟阿宾发生了啥？"
+    question = "跟依被阿宾蒙着棉被发生性关系的过程？"
+    # ans = ask_rag(
+    #     question,
+    #     strategy="normal"
+    # )
+
+    # ans = ask_rag(
+    #     question,
+    #     strategy="multi_query"
+    # )
+
+    ans = ask_rag(
+        question,
+        strategy="hyde"
+    )
+
     print("\n🤖 回答：")
     print(ans)
 
