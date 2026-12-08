@@ -322,8 +322,9 @@ python3 -m pip --version
 每天完成基本的agent学习任务之后，稍微看一点Java，改一改项目，找一找项目中的问题，然后记录下来，明天再改，这样就能保证每天都能学到一些项目的东西
 
 # Advanced RAG 与生产级向量数据库 ✅ ❌
-【❌】检查 LlamaIndex 之前的逻辑
+【✅】RAG（Retrieval-Augmented Generation，检索增强生成）
 【❌】实现 HyDE, Multi-Query 等查询改写策略
+    - 检索增强与向量检索（Hypothetical Document Embeddings）
 【❌】实现 BM25 + Embedding 混合检索，并集成 Reranker
 【❌】学习 RAG 核心评估指标，并用 RAGAs 评估优化前后的系统性能
 【❌】使用 Docker 部署 Milvus，并掌握其 Python SDK
@@ -397,8 +398,8 @@ curl -X POST "http://localhost:8000/general/v0/general" \
   > cache/ACME.pdf.result.json
 
 6. 停止 / 启动 / 重启容器 unstructured-api quirky_cori hungry_elbakyan
-docker stop unstructured-api
-docker start unstructured-api
+docker stop unstructured-api quirky_cori hungry_elbakyan
+docker start unstructured-api quirky_cori hungry_elbakyan
 docker restart unstructured-api
 
 7. 删除（区分清楚！）
@@ -416,6 +417,52 @@ jq . cache/ACME.pdf.result.json > cache/ACME.pdf.result.formatted.json
 ```
 
 [本地 qdrant dashboard](http://localhost:6333/dashboard?utm_source=chatgpt.com#/collections)
+
+search_context 设置成 5 次，
+    {'prompt_tokens': 6133, 'completion_tokens': 4045, 'total_tokens': 10178}
+search_context 设置成 3 次，
+    {'prompt_tokens': 3711, 'completion_tokens': 2652, 'total_tokens': 6363}
+简洁化版 prompts
+    {'prompt_tokens': 3653, 'completion_tokens': 2238, 'total_tokens': 5891}
+英文简化版 prompts
+    {'prompt_tokens': 3708, 'completion_tokens': 1723, 'total_tokens': 5431}
+压缩知识库检索后的信息，RAG 检索结果与问题的匹配度不够好，模型正在花大量推理 Token 弥补检索信息不足
+    {'prompt_tokens': 3687, 'completion_tokens': 3519, 'total_tokens': 7206}
+
+normal
+    {'prompt_tokens': 6430, 'completion_tokens': 228, 'total_tokens': 6658} 回答正常
+multi_query
+    {'prompt_tokens': 11154, 'completion_tokens': 373, 'total_tokens': 11527} 51s 回答正常
+hyde
+    {'prompt_tokens': 5800, 'completion_tokens': 155, 'total_tokens': 5955} 49s 回答不知道
+hyde + pre prompts
+    {'prompt_tokens': 6554, 'completion_tokens': 488, 'total_tokens': 7042} 51s 回答不知道
+
+ask_rag(question)
+    │
+    ▼
+查询改写策略
+    │
+    ├── 普通检索
+    ├── Multi-Query
+    └── HyDE
+    │
+    ▼
+Qdrant 检索
+    │
+    ▼
+结果去重与排序
+    │
+    ▼
+拼接 Context
+    │
+    ▼
+LLM 根据真实资料回答
+
+# RAG 模型
+【✅】理解 RAG 模型，并运行 LangChain 官方的 RAG 示例
+【✅】实现 HyDE, Multi-Query 等查询改写策略
+
 
 # Agent 开发与 Tool Calling
 【❌】理解 ReAct 框架，并运行一个 LangChain 官方的 Agent 示例
