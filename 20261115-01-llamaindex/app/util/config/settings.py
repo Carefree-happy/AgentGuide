@@ -13,6 +13,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore"
     )
+    # ========== question ==========
+    QUESTION: str
     # ========== Agent 变量 ==========
     MODEL_ID: str
     BASE_URL: str
