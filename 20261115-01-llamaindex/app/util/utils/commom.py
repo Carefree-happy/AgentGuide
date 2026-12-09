@@ -1,5 +1,15 @@
 import hashlib, os, json, time, requests, uuid
 
+def format_points_output(res):
+    return [
+        {
+            **(point.payload or {}),
+            "_score": point.score,
+            "_id": str(point.id)
+        }
+        for point in res.points
+    ]
+
 def file_md5(file_path: str) -> str:
     h = hashlib.md5()
     with open(file_path, "rb") as f:

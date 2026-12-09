@@ -323,9 +323,68 @@ python3 -m pip --version
 
 # Advanced RAG 与生产级向量数据库 ✅ ❌
 【✅】RAG（Retrieval-Augmented Generation，检索增强生成）
-【❌】实现 HyDE, Multi-Query 等查询改写策略
-    - 检索增强与向量检索（Hypothetical Document Embeddings）
+【✅】实现 HyDE, Multi-Query 等查询改写策略
+    - ✅ HyDE 检索增强与向量检索（Hypothetical Document Embeddings）
+    - ✅ Multi-Query 检索增强与向量检索（Multi-Query Retrieval）
 【❌】实现 BM25 + Embedding 混合检索，并集成 Reranker
+    - ✅ BM25 检索
+    - ✅ Embedding 检索
+    - ✅ Reranker
+
+Unstructured 不同策略的 PDF 解析
+
+1. `fast`：快，只提取已经存在的文字层。扫描版、图片、复杂表格识别不行。
+2. `ocr_only`：只跑 OCR，把页面当成图片识字。适合纯扫描件。
+3. `hi_res`：识别版面、标题、表格、列表。速度慢一点，结构更好。
+4. `auto`：让服务自己判断，一页一页选合适方式。
+5. `VLM`（新版）：视觉大模型，手写、复杂图文、难表格效果最好，最慢最贵。
+
+``` shell
+# pdf 示例
+requests.post(unstructured_url, files={"files": f}, data={"strategy": "hi_res"})
+```
+
+影响 qdrant 中数据存储和检索性能的因素：
+1. chunk: version / size / overlop
+2. split：fixed / sentence / token / paragraph
+3. index：flat / ivfflat / hnsw / pq / ivfpq / ann
+4. storage：memory / disk
+5. retrieval：top_k / nprobe / ef / ef_construction / metric / distance
+6. embedding：model / dimension / quantizer / nlist / nprobe / ef / ef_construction / metric / distance
+7. query：top_k / nprobe / ef / ef_construction / metric / distance
+8. batch：batch_size / num_queries / num_chunks
+9. concurrency：num_workers / num_requests / num_concurrent_requests
+10. memory：max_memory / max_memory_usage / max_memory_usage_percent
+11. disk：max_disk_usage / max_disk_usage_percent
+12. network：max_network_usage / max_network_usage_percent
+13. cpu：max_cpu_usage / max_cpu_usage_percent
+14. gpu：max_gpu_usage / max_gpu_usage_percent
+15. os：max_os_usage / max_os_usage_percent
+16. other：max_other_usage / max_other_usage_percent
+
+app/rag/
+├── retrieval.py           # 基础检索
+│   ├── dense_search()
+│   ├── bm25_search()
+│   ├── hybrid_search()
+│   └── search_context()
+│
+├── query_rewriters.py     # 查询改写
+│   ├── generate_hypothetical_document()
+│   └── generate_multi_queries()
+│
+├── search_strategies.py   # 组合检索策略
+│   ├── hyde_search()
+│   └── multi_query_search()
+│
+├── reranker.py            # 重排序
+├── context_builder.py     # 上下文构建
+└── pipeline.py            # RAG 完整流程
+
+# RAGs（RAG Assisted Search）
+
+
+【❌】实现 RAGAs（RAG Assisted Search）
 【❌】学习 RAG 核心评估指标，并用 RAGAs 评估优化前后的系统性能
 【❌】使用 Docker 部署 Milvus，并掌握其 Python SDK
 【❌】使用 Unstructured/MinerU 解析包含表格、图片的复杂 PDF

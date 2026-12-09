@@ -1,9 +1,10 @@
 import json
 
-from app.util.client.qdrantClient import qdrant_client
 from app.util.client.embedClient import embedding_batch
 
 from app.util.agents.llm_retry import call_with_retry
+from app.util.strategy.query_engine import search_by_vector
+from app.util.strategy.query_rewriters import generate_hypothetical_document
 
 
 """
@@ -117,36 +118,6 @@ def hyde_search():
     generate_hypothetical_document()
     ...
 """
-def generate_hypothetical_document(query, llm):
-    prompt = f"""
-    You are a document retrieval assistant.
-
-    Generate a short search-oriented text based on the user's question.
-
-    Rules:
-    1. Preserve all names, entities, and key terms.
-    2. Do not invent events, locations, dates, dialogue, or relationships.
-    3. Do not answer the question.
-    4. Use neutral keywords and semantic descriptions only.
-    5. If details are unknown, retain the original question's meaning.
-    6. Output only a short search phrase, preferably 5-12 words.
-    7. Keep proper names unchanged.
-
-    User question:
-    {query}
-
-    Search text:
-    """
-
-    response = call_with_retry(
-        llm.complete,
-        prompt,
-        max_retries=5,
-        base_delay=1,
-        max_delay=30,
-    )
-
-    return str(response).strip()
 
 def hyde_search(
     query,
@@ -171,25 +142,3 @@ def hyde_search(
     )
 
     return results
-
-# search engine
-def search_by_vector(
-    vector,
-    COLLECTION_NAME,
-    top_k=3
-):
-    res = qdrant_client.query_points(
-        collection_name=COLLECTION_NAME,
-        query=vector,
-        limit=top_k,
-        with_payload=True,
-    )
-
-    return [
-        {
-            **(point.payload or {}),
-            "_score": point.score,
-            "_id": str(point.id)
-        }
-        for point in res.points
-    ]
