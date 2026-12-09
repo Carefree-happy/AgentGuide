@@ -515,7 +515,7 @@ qdrant初始化
 ask_rag(question)
     │
     ▼
-查询改写策略
+ 查询策略
     │
     ├── 普通检索
     ├── Multi-Query
@@ -524,8 +524,18 @@ ask_rag(question)
     ▼
 Qdrant检索
     │
+    ├── Dense
     ├── BM25
-    ├── Embedding
+    ├── Hybrid
+    │
+    ▼
+Qdrant 召回 Top-K（例如 20）
+    │
+    ▼
+Reranker 重新评分、排序
+    │
+    ▼
+选取 Top-N（例如 5）
     │
     ▼
 结果去重与排序

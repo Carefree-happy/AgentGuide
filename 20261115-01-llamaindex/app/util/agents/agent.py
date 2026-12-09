@@ -5,6 +5,7 @@ from app.util.agents.llm import llm
 from app.util.strategy.query import search_context, multi_query_search, hyde_search
 from app.util.strategy.retrieval import dense_search, bm25_search, hybrid_search
 from app.util.strategy.query_rewriters import generate_hypothetical_document
+from app.util.strategy.reranker import rerank_context
 from app.util.config.settings import settings
 from app.util.agents.llm_retry import call_with_retry
 from app.util.utils.commom import inspect_results
@@ -16,7 +17,7 @@ def ask_rag(
         question: str,
         strategy: Optional[RagStrategy] = "normal",
         retrieval_type: str = "hybrid",
-        top_k: int = 5
+        top_k: int = 20
     ) -> str:
     t0 = time.time()
     # 1.1 根据策略生成检索 Query
@@ -70,8 +71,17 @@ def ask_rag(
 
     print(context_items)
 
-    inspect_results("检索知识库", context_items)
-    # 2.1 生成真实检索上下文
+    inspect_results("检索知识库结果：", context_items)
+
+    # 2.1 Reranker 重排
+    context_items = rerank_context(
+        question=question,  # 始终使用原始问题
+        context_items=context_items,
+        top_n=5
+    )
+
+    inspect_results("重排知识库结果：", context_items)
+    # 2.2 生成真实检索上下文
     context_text = "\n\n".join([
             f"【来源】{c.get('source')} 页{c.get('page')}\n{c['text']}"
             for c in context_items

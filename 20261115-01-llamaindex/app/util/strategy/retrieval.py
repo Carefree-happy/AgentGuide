@@ -51,7 +51,7 @@ def hybrid_search(
     dense_query: str,
     sparse_query: str,
     collection_name: str,
-    top_k: int = 20
+    top_k: int = 5
 ):
     """
     Hybrid 检索: 基于语义和关键词的检索
