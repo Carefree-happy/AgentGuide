@@ -15,39 +15,55 @@ embedding_version = settings.EMBEDDING_MODEL_VERSION
 
 question = settings.QUESTION
 
-def run_task():
+def build_knowledge_base():
     """
-        知识库构建
+        知识库构建函数
+        该函数负责初始化向量数据库、解析文档并将文档分块后存入知识库
     """
+    # 创建缓存目录，如果目录已存在则不会报错
     os.makedirs(cache_dir, exist_ok=True)
-    total_start = time.time()
-    print("📚 qdrant_client初始化\n")
+    print("📚 qdrant_client初始化\n")  # 打印初始化提示信息
+    # 初始化集合，设置集合名称和向量维度
     init_collection(
-        settings.COLLECTION_NAME, 
-        settings.VECTOR_SIZE
+        settings.COLLECTION_NAME,   # 从设置中获取集合名称
+        settings.VECTOR_SIZE      # 从设置中获取向量维度
     )
-    print("✅ 初始化完成\n")
-    file = settings.FILE_PATH
-    md5 = file_md5(file)
-    print(f"文件 md5: {md5}")
+    print("✅ 初始化完成\n")  # 打印初始化完成提示
 
-    print("📄 开始解析文档\n")
-    elems = parse_document_cached(file, md5, unstructured_url, cache_dir)
-    print("✅ 文档解析完成\n")
+    # 获取文件路径和计算文件的MD5值
+    file = settings.FILE_PATH  # 从设置中获取文件路径
+    md5 = file_md5(file)       # 计算文件的MD5值
+    print(f"文件 md5: {md5}")   # 打印文件的MD5值
 
-    print("📦 开始入库\n")
-    chunk_list = chunk_elements_cached(elems, md5, chunk_size, cache_dir)
-    upsert_chunks_batch(chunk_list, md5, collection_name, chunk_version, embedding_version)
-    print("✅ 文档入库完成\n")
+    print("📄 开始解析文档\n")  # 打印文档解析开始提示
+
+    # 使用缓存解析文档，避免重复解析
+    elems = parse_document_cached(file, md5, unstructured_url, cache_dir)  # 解析文档并缓存结果
+    print("✅ 文档解析完成\n")  # 打印文档解析完成提示
+
+    print("📦 开始入库\n")  # 打印入库开始提示
+
+    # 使用缓存对文档元素进行分块处理
+    chunk_list = chunk_elements_cached(elems, md5, chunk_size, cache_dir)  # 分块处理并缓存结果
+
+    # 批量将文档块插入到向量数据库中
+    upsert_chunks_batch(chunk_list, md5, collection_name, chunk_version, embedding_version)  # 批量插入文档块
+    print("✅ 文档入库完成\n")  # 打印入库完成提示
+
+def run_task():
+    total_start = time.time()
+    ans = ask_rag(question, "normal", "hybrid")
+    print("\n🤖 回答：")
+    print(ans)
 
     # # normal + Dense          原始问题 → Embedding → Qdrant 6s, {'prompt_tokens': 1508, 'completion_tokens': 417, 'total_tokens': 1925}
-    # ans = ask_rag(question, "normal", "dense")
+    ans = ask_rag(question, "normal", "dense")
 
     # # normal + BM25           原始问题 → BM25 → Qdrant None
     # ans = ask_rag(question, "normal", "bm25")
 
     # # normal + Hybrid         原始问题同时进入两种检索 → RRF 26s, {'prompt_tokens': 1551, 'completion_tokens': 1173, 'total_tokens': 2724}
-    ans = ask_rag(question, "normal", "hybrid") 
+    # ans = ask_rag(question, "normal", "hybrid") 
 
     # # HyDE + Hybrid           HyDE 文本进入 Dense，原始问题进入 BM25 → RRF 50s {'prompt_tokens': 1507, 'completion_tokens': 597, 'total_tokens': 2104}
     # ans = ask_rag(question, "hyde", "hybrid")
