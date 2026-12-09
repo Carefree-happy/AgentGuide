@@ -1,16 +1,25 @@
-import time, re
-
-from app.util.utils.commom import generate_point_id
+import time, re, httpx
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams, PointStruct
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from app.util.client.embedClient import embedding_batch
 from app.util.config.settings import settings
+from app.util.utils.commom import generate_point_id
 
 qdrant_client = QdrantClient(url="localhost", grpc_port=6333)
 
+def is_qdrant_running(client: QdrantClient) -> bool:
+    try:
+        client.get_collections()
+        return True
+    except (UnexpectedResponse, httpx.HTTPError, ConnectionError, TimeoutError):
+        return False
+
 def init_collection(collection_name, size):
+    if not is_qdrant_running(qdrant_client):
+        raise RuntimeError("Qdrant 服务未启动或无法连接")
     if not qdrant_client.collection_exists(collection_name):
         qdrant_client.create_collection(
             collection_name,
@@ -20,9 +29,9 @@ def init_collection(collection_name, size):
 def upsert_chunks_batch(
         chunks, 
         file_md5, 
-        COLLECTION_NAME, 
-        CHUNK_VERSION, 
-        EMBEDDING_MODEL_VERSION
+        collection_name, 
+        chunk_version, 
+        embedding_model_version
     ):
     t0 = time.time()
 
@@ -34,7 +43,7 @@ def upsert_chunks_batch(
     candidates = []
 
     for idx, c in enumerate(chunks):
-        point_id, stable_key = generate_point_id(file_md5, CHUNK_VERSION, EMBEDDING_MODEL_VERSION, idx)
+        point_id, stable_key = generate_point_id(file_md5, chunk_version, embedding_model_version, idx)
 
         candidates.append({
             "id": point_id,
@@ -51,7 +60,7 @@ def upsert_chunks_batch(
         batch_ids = all_ids[i:i + settings.RETRIEVE_BATCH_SIZE]
 
         records = qdrant_client.retrieve(
-            collection_name=COLLECTION_NAME,
+            collection_name=collection_name,
             ids=batch_ids,
             with_payload=False,
             with_vectors=False
@@ -108,8 +117,8 @@ def upsert_chunks_batch(
                 "_key": item["stable_key"],
                 "doc_md5": file_md5,
                 "chunk_index": item["chunk_index"],
-                "chunk_version": CHUNK_VERSION,
-                "embedding_model_version": EMBEDDING_MODEL_VERSION,
+                "chunk_version": chunk_version,
+                "embedding_model_version": embedding_model_version,
                 "text": c["text"]
             }
 
@@ -127,7 +136,7 @@ def upsert_chunks_batch(
             batch_points = points[j:j + settings.UPSERT_BATCH_SIZE]
 
             qdrant_client.upsert(
-                collection_name=COLLECTION_NAME,
+                collection_name=collection_name,
                 points=batch_points,
                 wait=True
             )
@@ -194,54 +203,3 @@ def compress_context(results: list[dict]) -> str:
 
     return "\n\n".join(context_parts)
 
-# def search_context(query: str, COLLECTION_NAME, top_k=3):
-#     """
-#     检索上下文，并返回最相近的结果。
-#     """
-#     t0 = time.time()
-#     vec = embedding_batch([query])[0]
-#     res = qdrant_client.query_points(
-#         collection_name=COLLECTION_NAME,
-#         query=vec,
-#         limit=top_k,
-#         with_payload=True,
-#     )
-#     t1 = time.time()
-#     print(f"⏱ 提问向量化 + 检索耗时：{t1 - t0:.2f} s")
-#     print("res 类型:", type(res))
-#     print("res.points 类型:", type(res.points))
-#     print("结果数量:", len(res.points))
-
-#     for i, point in enumerate(res.points, 1):
-#         print(f"\n========== 检索结果 {i} ==========")
-#         print("ID:", point.id)
-#         print("Score:", point.score)
-#         print("Source:", point.payload.get("source"))
-#         print("Page:", point.payload.get("page"))
-#         print("Text:", point.payload.get("text", "")[:500])
-
-#     return [
-#         point.payload or {}
-#         for point in res.points
-#     ]
-
-def search_by_vector(
-    vector,
-    COLLECTION_NAME,
-    top_k=3
-):
-    res = qdrant_client.query_points(
-        collection_name=COLLECTION_NAME,
-        query=vector,
-        limit=top_k,
-        with_payload=True,
-    )
-
-    return [
-        {
-            **(point.payload or {}),
-            "_score": point.score,
-            "_id": str(point.id)
-        }
-        for point in res.points
-    ]

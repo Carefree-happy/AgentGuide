@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     CACHE_DIR: str
 
     CHUNK_VERSION: str
+    CHUNK_SIZE: int
     EMBEDDING_MODEL_VERSION: str
     RETRIEVE_BATCH_SIZE: int
     EMBED_BATCH_SIZE: int

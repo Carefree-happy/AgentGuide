@@ -1,8 +1,8 @@
 import time
 import requests
-from app.util.client.qdrantClient import search_context
+from app.util.strategy.query import search_context
 
-def ask_rag(question: str, OLLAMA_CHAT_URL, LLM_MODEL):
+def ask_rag(question: str, ollama_chat_url, llm_model):
     context_items = search_context(question)
 
     context_text = "\n\n".join([
@@ -22,9 +22,9 @@ def ask_rag(question: str, OLLAMA_CHAT_URL, LLM_MODEL):
     t0 = time.time()
 
     resp = requests.post(
-        OLLAMA_CHAT_URL,
+        ollama_chat_url,
         json={
-            "model": LLM_MODEL,
+            "model": llm_model,
             "prompt": prompt,
             "stream": False,
             "keep_alive": "10m",

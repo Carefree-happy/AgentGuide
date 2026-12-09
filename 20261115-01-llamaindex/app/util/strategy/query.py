@@ -1,6 +1,6 @@
 import json
 
-from app.util.client.qdrantClient import search_by_vector
+from app.util.client.qdrantClient import qdrant_client
 from app.util.client.embedClient import embedding_batch
 
 from app.util.agents.llm_retry import call_with_retry
@@ -15,17 +15,21 @@ def multi_query_search
 def hyde_search
         generate Search text
     ...
+
+def search_by_vector
+        search engine
+    ...
 """
 def search_context(
     query,
-    COLLECTION_NAME,
+    collection_name,
     top_k=3
 ):
     vec = embedding_batch([query])[0]
 
     return search_by_vector(
         vec,
-        COLLECTION_NAME,
+        collection_name,
         top_k
     )
 
@@ -67,7 +71,7 @@ def generate_queries(query, llm, num_queries=3):
 def multi_query_search(
     query,
     llm,
-    COLLECTION_NAME,
+    collection_name,
     top_k=3
 ):
     queries = generate_queries(query, llm)
@@ -79,7 +83,7 @@ def multi_query_search(
 
         results = search_by_vector(
             vec,
-            COLLECTION_NAME,
+            collection_name,
             top_k
         )
 
@@ -147,7 +151,7 @@ def generate_hypothetical_document(query, llm):
 def hyde_search(
     query,
     llm,
-    COLLECTION_NAME,
+    collection_name,
     top_k=3
 ):
     hypothetical_doc = generate_hypothetical_document(
@@ -162,8 +166,30 @@ def hyde_search(
 
     results = search_by_vector(
         vec,
-        COLLECTION_NAME,
+        collection_name,
         top_k
     )
 
     return results
+
+# search engine
+def search_by_vector(
+    vector,
+    COLLECTION_NAME,
+    top_k=3
+):
+    res = qdrant_client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=vector,
+        limit=top_k,
+        with_payload=True,
+    )
+
+    return [
+        {
+            **(point.payload or {}),
+            "_score": point.score,
+            "_id": str(point.id)
+        }
+        for point in res.points
+    ]

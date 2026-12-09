@@ -18,15 +18,22 @@ def save_json(path: str, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 # 
-def generate_point_id(file_md5, CHUNK_VERSION, EMBEDDING_MODEL_VERSION,chunk_index):
+def generate_point_id(file_md5, chunk_version, embedding_model_version, chunk_index):
     """
-    根据文件版本、分块版本、Embedding 模型版本和 Chunk 索引
-    生成确定性 UUID。
+    根据文件版本、分块版本、Embedding 模型版本和 Chunk 索引生成确定性 UUID。
+
+    args:
+        file_md5: 文件的 MD5 值
+        chunk_version: 分块版本
+        embedding_model_version: 向量化
+        chunk_index: Chunk 索引
+    return:
+        确定性 UUID
     """
     stable_key = (
         f"{file_md5}:"
-        f"{CHUNK_VERSION}:"
-        f"{EMBEDDING_MODEL_VERSION}:"
+        f"{chunk_version}:"
+        f"{embedding_model_version}:"
         f"{chunk_index}"
     )
 

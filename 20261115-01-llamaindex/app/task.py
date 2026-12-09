@@ -27,7 +27,7 @@ def run_task():
     print("✅ 文档解析完成\n")
 
     print("📦 开始入库\n")
-    chunk_list = chunk_elements_cached(elems, md5, chunk_size=1600, CACHE_DIR=settings.CACHE_DIR)
+    chunk_list = chunk_elements_cached(elems, md5, settings.CHUNK_SIZE, settings.CACHE_DIR)
     upsert_chunks_batch(chunk_list, md5, settings.COLLECTION_NAME, settings.CHUNK_VERSION, settings.EMBEDDING_MODEL_VERSION)
     print("✅ 文档入库完成\n")
 

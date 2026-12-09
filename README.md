@@ -441,13 +441,16 @@ hyde + pre prompts
 qdrant初始化
     │
     ▼
- 解析文档
+ 文档解析
     │
     ▼
  文档分块
     │
     ▼
  文档入库
+    │
+    ├── BM25
+    ├── Embedding
     │
     ▼
 ask_rag(question)
@@ -461,6 +464,9 @@ ask_rag(question)
     │
     ▼
 Qdrant检索
+    │
+    ├── BM25
+    ├── Embedding
     │
     ▼
 结果去重与排序
