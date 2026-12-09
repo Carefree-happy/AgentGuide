@@ -1,8 +1,8 @@
 import time, re, httpx
 
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
-from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
+from qdrant_client.models import Distance, VectorParams, PointStruct, SparseVectorParams, Modifier, Document
+from qdrant_client.http.exceptions import UnexpectedResponse
 
 from app.util.client.embedClient import embedding_batch
 from app.util.config.settings import settings
@@ -17,13 +17,24 @@ def is_qdrant_running(client: QdrantClient) -> bool:
     except (UnexpectedResponse, httpx.HTTPError, ConnectionError, TimeoutError):
         return False
 
-def init_collection(collection_name, size):
+def init_collection(collection_name, vector_size):
     if not is_qdrant_running(qdrant_client):
         raise RuntimeError("Qdrant 服务未启动或无法连接")
     if not qdrant_client.collection_exists(collection_name):
         qdrant_client.create_collection(
             collection_name,
-            vectors_config=VectorParams(size, distance=Distance.COSINE)
+            # vectors_config=VectorParams(size, distance=Distance.COSINE)
+            vectors_config={
+                "dense": VectorParams(
+                    size=vector_size,
+                    distance=Distance.COSINE
+                )
+            },
+            sparse_vectors_config={
+                "bm25": SparseVectorParams(
+                    modifier=Modifier.IDF
+                )
+            }
         )
 
 def upsert_chunks_batch(
@@ -125,7 +136,13 @@ def upsert_chunks_batch(
             points.append(
                 PointStruct(
                     id=item["id"],
-                    vector=vec,
+                    vector={
+                        "dense": vec,
+                        "bm25": Document(
+                            text=c["text"],
+                            model="Qdrant/bm25"
+                        )
+                    },
                     payload=payload
                 )
             )
