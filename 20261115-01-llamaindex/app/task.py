@@ -52,9 +52,6 @@ def build_knowledge_base():
 
 def run_task():
     total_start = time.time()
-    ans = ask_rag(question, "normal", "hybrid")
-    print("\n🤖 回答：")
-    print(ans)
 
     # # normal + Dense          原始问题 → Embedding → Qdrant 6s, {'prompt_tokens': 1508, 'completion_tokens': 417, 'total_tokens': 1925}
     ans = ask_rag(question, "normal", "dense")

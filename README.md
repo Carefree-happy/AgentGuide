@@ -326,10 +326,22 @@ python3 -m pip --version
 【✅】实现 HyDE, Multi-Query 等查询改写策略
     - ✅ HyDE 检索增强与向量检索（Hypothetical Document Embeddings）
     - ✅ Multi-Query 检索增强与向量检索（Multi-Query Retrieval）
-【❌】实现 BM25 + Embedding 混合检索，并集成 Reranker
+【✅】实现 BM25 + Embedding 混合检索，并集成 Reranker
     - ✅ BM25 检索
     - ✅ Embedding 检索
-    - ✅ Reranker
+    - ✅ Reranker 重排序
+【✅】实现 RAGAs（RAG Assisted Search）学习 RAG 核心评估指标，并用 RAGAs 评估优化前后的系统性能
+    - RAG 核心评估指标（了解即可）
+        - Context Precision  上下文精确度
+        - Context Recall  情境回忆
+        - Context Entities Recall  上下文实体回忆
+        - Noise Sensitivity  噪声敏感度
+        - Response Relevancy  回应相关性
+        - Faithfulness  忠诚
+        - Multimodal Faithfulness  多模态忠实度
+        - Multimodal Relevance  多模态相关性
+    - RAGAs 评估优化前后的系统性能
+        
 
 Unstructured 不同策略的 PDF 解析
 
@@ -384,8 +396,7 @@ app/rag/
 # RAGs（RAG Assisted Search）
 
 
-【❌】实现 RAGAs（RAG Assisted Search）
-【❌】学习 RAG 核心评估指标，并用 RAGAs 评估优化前后的系统性能
+
 【❌】使用 Docker 部署 Milvus，并掌握其 Python SDK
 【❌】使用 Unstructured/MinerU 解析包含表格、图片的复杂 PDF
 
@@ -547,9 +558,6 @@ Reranker 重新评分、排序
 LLM 根据真实资料回答
 
 # RAG 模型
-【✅】理解 RAG 模型，并运行 LangChain 官方的 RAG 示例
-【✅】实现 HyDE, Multi-Query 等查询改写策略
-
 
 # Agent 开发与 Tool Calling
 【❌】理解 ReAct 框架，并运行一个 LangChain 官方的 Agent 示例
