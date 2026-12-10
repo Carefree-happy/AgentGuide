@@ -341,7 +341,10 @@ python3 -m pip --version
         - Multimodal Faithfulness  多模态忠实度
         - Multimodal Relevance  多模态相关性
     - RAGAs 评估优化前后的系统性能
-        
+【❌】使用 Docker 部署 Milvus，并掌握其 Python SDK
+
+
+【❌】使用 Unstructured/MinerU 解析包含表格、图片的复杂 PDF     
 
 Unstructured 不同策略的 PDF 解析
 
@@ -394,11 +397,6 @@ app/rag/
 └── pipeline.py            # RAG 完整流程
 
 # RAGs（RAG Assisted Search）
-
-
-
-【❌】使用 Docker 部署 Milvus，并掌握其 Python SDK
-【❌】使用 Unstructured/MinerU 解析包含表格、图片的复杂 PDF
 
 [unstructured](https://github.com/Unstructured-IO/unstructured) 将原文拆成元素、识别类型、提取 metadata
 [MinerU](https://github.com/Unstructured-IO/mineru) 将拆分后的元素进行结构化，提取出表格、图片、标题、正文等
@@ -556,6 +554,19 @@ Reranker 重新评分、排序
     │
     ▼
 LLM 根据真实资料回答
+
+部署 Milvus
+``` shell
+curl -L \ https://github.com/milvus-io/milvus/releases/download/v3.0.7/milvus-standalone-docker-compose.yaml \ -o docker-compose.yml
+# 启动
+docker compose up -d
+# 关闭
+docker compose down -v
+# 查看
+docker compose ps
+# 日志
+docker compose logs -f standalone
+```
 
 # RAG 模型
 
