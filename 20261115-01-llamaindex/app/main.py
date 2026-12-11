@@ -1,45 +1,65 @@
-import asyncio
+from pymilvus import MilvusClient
 
-from llama_index.core.agent.workflow import FunctionAgent
-from llama_index.core import Settings
-from llama_index.embeddings.zhipuai import ZhipuAIEmbedding
+from app.util.config.settings import settings
 
-from llm import llm, ZHIPU_EMBEDDING
-from indexs import get_index
+def run_pymilvus():
 
-embed_model = ZhipuAIEmbedding(
-    model="embedding-3",   # 推荐 embedding-3；老版本 embedding-2
-    api_key=ZHIPU_EMBEDDING,
-    dimensions=1024,       # embedding-3支持，embedding-2固定1024，不用传
-    timeout=60
-)
+    # 1. 连接 Milvus
+    client = MilvusClient(
+        uri=settings.MILVUS_CLIENT_URL,
+        token=settings.MILVUS_CLIENT_TOKEN
+    )
 
-Settings.embed_model = embed_model
+    # client = MilvusClient(
+    #     uri="http://localhost:19530",
+    #     user="root",
+    #     password="Milvus",
+    # )
 
-Settings.llm = llm
+    # 2. 创建 Collection
+    collection_name = settings.MILVUS_CLIENT_COLLECTION_NAME
 
+    # if client.has_collection(collection_name):
+    #     client.drop_collection(collection_name)
 
-def multiply(a: float, b: float) -> float:
-    """Useful for multiplying two numbers."""
-    return a * b
+    # client.create_collection(
+    #     collection_name=collection_name,
+    #     dimension=4
+    # )
 
+    # 3. 插入数据
+    data = [
+        {
+            "id": 1,
+            "vector": [0.1, 0.2, 0.3, 0.4],
+        },
+        {
+            "id": 2,
+            "vector": [0.2, 0.3, 0.4, 0.5],
+        },
+    ]
 
-async def search_documents(query: str) -> str:
-    """Useful for answering natural language questions about an personal essay written by Paul Graham."""
-    response = await query_engine.aquery(query)
-    return str(response)
+    result = client.insert(
+        collection_name=collection_name,
+        data=data
+    )
 
-query_engine = get_index().as_query_engine()
+    print("插入结果:", result)
 
-agent = FunctionAgent(
-    tools=[multiply, search_documents],
-    llm=llm,
-    system_prompt="""You are a helpful assistant that can perform calculations and search through documents to answer questions.""",
-)
+    # 4. 向量搜索
+    results = client.search(
+        collection_name=collection_name,
+        data=[[0.1, 0.2, 0.3, 0.4]],
+        limit=2,
+    )
 
-async def main():
-    response = await agent.run("What two things did the author work on outside school before college? Also, what's 7 * 8?")
+    print("搜索结果:", results)
 
-    print(response)
+    # 5. 查看 Collection
+    print(client.list_collections())
 
-asyncio.run(main())
+    client.close()
+
+if __name__ == "__main__":
+    run_pymilvus()
+# uv run python -m app.main

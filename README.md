@@ -566,6 +566,9 @@ docker compose down -v
 docker compose ps
 # 日志
 docker compose logs -f standalone
+# attu 
+docker run -d --name attu -p 3000:3000 -v attu-data:/data zilliz/attu:v3.1.0
+配置完docker,attu能自动连接上
 ```
 
 # RAG 模型

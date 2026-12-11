@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     EMBED_BATCH_SIZE: int
     UPSERT_BATCH_SIZE: int
 
+    MILVUS_CLIENT_URL: str
+    MILVUS_CLIENT_TOKEN: str
+    MILVUS_CLIENT_COLLECTION_NAME: str
+
     MODEL_ID: str = Field(validation_alias=f"{LLM_MODEL}")
     BASE_URL: str = Field(validation_alias=f"{LLM_MODEL}_URL")
     API_KEY: str = Field(validation_alias=f"{LLM_MODEL}_API_KEY")

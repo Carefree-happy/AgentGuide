@@ -15,8 +15,6 @@ config.patch.yaml
 *backups
 *executions
 *volumes
-*docker-compose.yml
-*docker-compose.yaml
 
 # python common ignore
 # Credentials
