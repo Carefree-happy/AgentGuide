@@ -3,8 +3,8 @@ import json
 from app.util.client.embedClient import embedding_batch
 
 from app.util.agents.llm_retry import call_with_retry
-from app.util.strategy.query_engine import search_by_vector
 from app.util.strategy.query_rewriters import generate_hypothetical_document
+from app.util.strategy.engine_store import vector_store
 
 
 """
@@ -28,7 +28,7 @@ def search_context(
 ):
     vec = embedding_batch([query])[0]
 
-    return search_by_vector(
+    return vector_store.search(
         vec,
         collection_name,
         top_k
@@ -82,7 +82,7 @@ def multi_query_search(
     for q in queries:
         vec = embedding_batch([q])[0]
 
-        results = search_by_vector(
+        results = vector_store.search(
             vec,
             collection_name,
             top_k
@@ -135,7 +135,7 @@ def hyde_search(
 
     vec = embedding_batch([hypothetical_doc])[0]
 
-    results = search_by_vector(
+    results = vector_store.search(
         vec,
         collection_name,
         top_k

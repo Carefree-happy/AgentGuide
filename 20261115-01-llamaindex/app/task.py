@@ -54,10 +54,10 @@ def run_task():
     total_start = time.time()
 
     # # normal + Dense          原始问题 → Embedding → Qdrant 6s, {'prompt_tokens': 1508, 'completion_tokens': 417, 'total_tokens': 1925}
-    ans = ask_rag(question, "normal", "dense")
+    # ans = ask_rag(question, "normal", "dense")
 
     # # normal + BM25           原始问题 → BM25 → Qdrant None
-    # ans = ask_rag(question, "normal", "bm25")
+    ans = ask_rag(question, "normal", "bm25")
 
     # # normal + Hybrid         原始问题同时进入两种检索 → RRF 26s, {'prompt_tokens': 1551, 'completion_tokens': 1173, 'total_tokens': 2724}
     # ans = ask_rag(question, "normal", "hybrid") 

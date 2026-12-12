@@ -3,7 +3,7 @@ from typing import Literal, Optional
 
 from app.util.agents.llm import llm
 from app.util.strategy.query import search_context, multi_query_search, hyde_search
-from app.util.strategy.retrieval import dense_search, bm25_search, hybrid_search
+from app.util.strategy.vector_retrieval import dense_search, bm25_search, hybrid_search
 from app.util.strategy.query_rewriters import generate_hypothetical_document
 from app.util.strategy.reranker import rerank_context
 from app.util.config.settings import settings

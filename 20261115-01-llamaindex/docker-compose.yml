@@ -1,5 +1,3 @@
-version: '3.5'
-
 x-milvus-image: &milvus-image milvusdb/milvus:v3.0.7
 
 services:

@@ -1,11 +1,11 @@
 from qdrant_client import models
 
-from app.util.client.qdrantClient import qdrant_client
 from app.util.client.embedClient import embedding_batch
-from app.util.strategy.query_engine import search_by_qdrant
-from app.util.utils.commom import format_points_output
+from app.util.strategy.engine_store import vector_store
 
 """
+# retrieval strategy 检索策略
+
 def bm25_search
     ...
 def dense_search
@@ -25,7 +25,7 @@ def dense_search(query: str, collection_name: str, top_k: int = 20):
         "limit": top_k,
         "with_payload": True,
     }
-    return search_by_qdrant(**search_config)
+    return vector_store.search_native(**search_config)
 
 
 def bm25_search(query: str, collection_name: str, top_k: int = 20):
@@ -43,8 +43,8 @@ def bm25_search(query: str, collection_name: str, top_k: int = 20):
         "limit":top_k,
         "with_payload": True,
     }
-        
-    return search_by_qdrant(**search_config)
+
+    return vector_store.search_native(**search_config)
 
 
 def hybrid_search(
@@ -90,4 +90,4 @@ def hybrid_search(
         "with_payload": True
     }
 
-    return search_by_qdrant(**search_config)
+    return vector_store.search_native(**search_config)
