@@ -38,7 +38,7 @@ def ask_rag(
 
     else:
         raise ValueError(f"不支持的检索策略：{strategy}")
-    print(dense_query, dense_query)
+    print("检索策略: ",dense_query, sparse_query)
     # 1.2 选择检索方式
     if strategy != "multi_query":
 
