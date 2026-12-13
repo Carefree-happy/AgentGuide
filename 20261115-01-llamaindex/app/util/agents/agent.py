@@ -2,73 +2,72 @@ import time
 from typing import Literal, Optional
 
 from app.util.agents.llm import llm
-from app.util.strategy.query import search_context, multi_query_search, hyde_search
-from app.util.strategy.vector_retrieval import dense_search, bm25_search, hybrid_search
-from app.util.strategy.query_rewriters import generate_hypothetical_document
 from app.util.strategy.reranker import rerank_context
 from app.util.config.settings import settings
 from app.util.agents.llm_retry import call_with_retry
 from app.util.utils.commom import inspect_results
+from app.retrieval.query_retrieval_factory import get_query_retrieval
 
 
 RagStrategy = Literal["normal", "multi_query", "hyde"]
+RetrievalType = Literal["dense", "bm25", "hybrid"]
 
 def ask_rag(
-        question: str,
-        strategy: Optional[RagStrategy] = "normal",
-        retrieval_type: str = "hybrid",
-        top_k: int = 20
-    ) -> str:
+    question: str,
+    strategy: Optional[RagStrategy] = "normal",
+    retrieval_type: Optional[RetrievalType] = "dense",
+    top_k: int = 20,
+) -> str:
     t0 = time.time()
     # 1.1 根据策略生成检索 Query
     if strategy == "normal":
-        dense_query = question
-        sparse_query = question
-
-    elif strategy == "hyde":
-        dense_query = generate_hypothetical_document(question, llm)
-        sparse_query = question
+        retrieval_name = {
+            "dense": "simple_dense",
+            "bm25": "simple_bm25",
+            "hybrid": "simple_hybrid",
+        }.get(retrieval_type)
 
     elif strategy == "multi_query":
-        # Multi-Query 暂时保留原有检索逻辑
-        context_items = multi_query_search(
-            question, llm, settings.COLLECTION_NAME, top_k
-        )
-        dense_query = sparse_query = None
+        retrieval_name = "multi_query"
+
+    elif strategy == "hyde":
+        retrieval_name = {
+            "dense": "hyde",
+            "hybrid": "hyde_hybrid",
+        }.get(retrieval_type)
 
     else:
         raise ValueError(f"不支持的检索策略：{strategy}")
-    print("检索策略: ",dense_query, sparse_query)
-    # 1.2 选择检索方式
-    if strategy != "multi_query":
 
-        if retrieval_type == "dense":
-            context_items = dense_search(
-                dense_query,
-                settings.COLLECTION_NAME,
-                top_k
-            )
+    if retrieval_name is None:
+        raise ValueError(
+            f"不支持的检索组合：strategy={strategy}, "
+            f"retrieval_type={retrieval_type}"
+        )
 
-        elif retrieval_type == "bm25":
-            context_items = bm25_search(
-                sparse_query,
-                settings.COLLECTION_NAME,
-                top_k
-            )
+    # 2. 创建统一检索对象
+    retrieval = get_query_retrieval(
+        name=retrieval_name,
+        collection_name=settings.COLLECTION_NAME,
+        vector_store_name="qdrant",
+    )
 
-        elif retrieval_type == "hybrid":
-            context_items = hybrid_search(
-                dense_query,
-                sparse_query,
-                settings.COLLECTION_NAME,
-                top_k
-            )
+    # 3. 执行检索
+    results = retrieval.search(
+        query=question,
+        top_k=top_k,
+    )
 
-        else:
-            raise ValueError(
-                f"不支持的检索方式：{retrieval_type}"
-            )
-
+    # 4. 转换为原有 RAG 数据结构
+    context_items = [
+        {
+            **result.metadata,
+            "text": result.text,
+            "_score": result.score,
+            "_id": result.id,
+        }
+        for result in results
+    ]
     print(context_items)
 
     inspect_results("检索知识库结果：", context_items)
@@ -82,10 +81,8 @@ def ask_rag(
 
     inspect_results("重排知识库结果：", context_items)
     # 2.2 生成真实检索上下文
-    context_text = "\n\n".join([
-            f"【来源】{c.get('source')} 页{c.get('page')}\n{c['text']}"
-            for c in context_items
-        ])
+    context_text = "\n\n".join([f"【来源】{c.get('source')} 页{c.get('page')}\n{c['text']}" for c in context_items])
+    print("检索上下文：", context_items)
 
     # 3.3 构建英文 Prompt
     prompt = f"""

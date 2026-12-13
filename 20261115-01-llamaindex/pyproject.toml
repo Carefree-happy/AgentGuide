@@ -20,10 +20,13 @@ dependencies = [
     "langchain-community<0.4.2",
     "langchain-google-vertexai>=3.3.0",
     "pymilvus==3.0.4",
+    "fastapi[standard]>=0.168.0",
 ]
 
 [dependency-groups]
-dev = []
+dev = [
+    "pytest>=9.2.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

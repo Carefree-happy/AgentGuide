@@ -169,7 +169,6 @@ def upsert_chunks_batch(
     )
 
 
-# search_context
 def split_sentences(text: str) -> list[str]:
     """按中英文标点切分句子。"""
     return [

@@ -52,20 +52,25 @@ def build_knowledge_base():
 
 def run_task():
     total_start = time.time()
+    # HyDE + BM25 暂不支持，因为 HyDE 文档更适合 Dense 检索。
+    # multi_query 更适合 dense 检索，因为 BM25 检索结果可能不包含答案，所以需要多轮检索。
 
-    # # normal + Dense          原始问题 → Embedding → Qdrant 6s, {'prompt_tokens': 1508, 'completion_tokens': 417, 'total_tokens': 1925}
+    # 1 # normal + Dense          原始问题 → Embedding → Qdrant 6s, {'prompt_tokens': 1508, 'completion_tokens': 417, 'total_tokens': 1925}
     # ans = ask_rag(question, "normal", "dense")
 
-    # # normal + BM25           原始问题 → BM25 → Qdrant None
-    ans = ask_rag(question, "normal", "bm25")
+    # 4 # normal + BM25           原始问题 → BM25 → Qdrant None
+    # ans = ask_rag(question, "normal", "bm25")
 
-    # # normal + Hybrid         原始问题同时进入两种检索 → RRF 26s, {'prompt_tokens': 1551, 'completion_tokens': 1173, 'total_tokens': 2724}
+    # 2 # normal + Hybrid         原始问题同时进入两种检索 → RRF 26s, {'prompt_tokens': 1551, 'completion_tokens': 1173, 'total_tokens': 2724}
     # ans = ask_rag(question, "normal", "hybrid") 
 
-    # # HyDE + Hybrid           HyDE 文本进入 Dense，原始问题进入 BM25 → RRF 50s {'prompt_tokens': 1507, 'completion_tokens': 597, 'total_tokens': 2104}
-    # ans = ask_rag(question, "hyde", "hybrid")
+    # 5 # hyde + dense
+    # ans = ask_rag(question, "hyde", "dense")
 
-    # # Multi-Query + Hybrid    多个改写问题分别进行混合检索 → 合并结果 35.01s  {'prompt_tokens': 3119, 'completion_tokens': 1256, 'total_tokens': 4375}
+    # 6 # HyDE + Hybrid           HyDE 文本进入 Dense，原始问题进入 BM25 → RRF 50s {'prompt_tokens': 1507, 'completion_tokens': 597, 'total_tokens': 2104}
+    ans = ask_rag(question, "hyde", "hybrid")
+
+    # 3 # Multi-Query + Hybrid    多个改写问题分别进行混合检索 → 合并结果 35.01s  {'prompt_tokens': 3119, 'completion_tokens': 1256, 'total_tokens': 4375}
     # ans = ask_rag(question, "multi_query", "hybrid") 
 
     print("\n🤖 回答：")

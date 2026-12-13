@@ -10,6 +10,19 @@ def format_points_output(res):
         for point in res.points
     ]
 
+def format_milvus_output(res):
+    results = []
+
+    for hits in res:
+        for hit in hits:
+            results.append({
+                **hit.entity.to_dict(),
+                "_score": hit.score,
+                "_id": str(hit.id),
+            })
+
+    return results
+
 def file_md5(file_path: str) -> str:
     h = hashlib.md5()
     with open(file_path, "rb") as f:
@@ -119,6 +132,22 @@ def chunk_elements_cached(elements, md5: str, chunk_size=1600, cache_dir: str = 
     print(f"⏱ 分块耗时：{t1 - t0:.2f} s，一共 {len(chunks)} 个 chunk")
     return chunks
 
+def normalize(item):
+    # 已经是扁平结构
+    # if "_id" in item or "text" in item:
+    #     return item
+    # Milvus 嵌套
+    if "entity" in item:
+        flat = {"_id": item.get("id"), "_score": item.get("distance")}
+        flat.update(item["entity"])
+        return flat
+    # Qdrant ScoredPoint
+    if hasattr(item, "payload"):
+        flat = {"_id": item.id, "_score": item.score}
+        flat.update(item.payload or {})
+        return flat
+    return item
+
 def inspect_results(strategy, results):
     """
     打印检索结果
@@ -127,10 +156,14 @@ def inspect_results(strategy, results):
         results: 检索结果
     """
     print(f"\n========== {strategy} ==========")
+    normalized = []
+    for i, raw in enumerate(results, 1):
+        item = normalize(raw)
+        normalized.append(item)
 
-    for i, item in enumerate(results, 1):
         print(f"\n--- Result {i} ---")
         print("ID:", item.get("_id"))
         print("Score:", item.get("_score"))
         print("Chunk:", item.get("chunk_index"))
-        print("Text:", item.get("text", "")[:500])
+        print("Text:", item.get("text", "")[:10])
+    return normalized

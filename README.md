@@ -524,19 +524,20 @@ qdrant初始化
 ask_rag(question)
     │
     ▼
- 查询策略
+Query Strategy
     │
-    ├── 普通检索
+    ├── Simple
     ├── Multi-Query
     ├── HyDE
     │
     ▼
-Qdrant检索
+Retrieval Strategy
     │
     ├── Dense
     ├── BM25
     ├── Hybrid
-    │
+    ├── MultiQueryRetrieval
+    ├── HyDERetrieval
     ▼
 Qdrant 召回 Top-K（例如 20）
     │
@@ -569,9 +570,60 @@ docker compose logs -f standalone
 # attu 
 docker run -d --name attu -p 3000:3000 -v attu-data:/data zilliz/attu:v3.1.0
 配置完docker,attu能自动连接上
+
+# 记得开本地Ollama服务
+docker start hungry_elbakyan 
 ```
 
-# RAG 模型
+Query Strategy
+      |
+      ▼
+Retrieval Strategy
+  ├── Dense
+  ├── BM25
+  └── Hybrid
+      |
+      ▼
+VectorStore Interface
+  ├── QdrantAdapter
+  └── MilvusAdapter
+      |
+      ▼
+VectorStore
+  ├── Qdrant
+  └── Milvus
+      |
+      ▼
+Embedding
+  ├── Embedding
+  └── Reranker
+      |
+      ▼
+    RAG
+# RAG Retrieval 系统分层架构
+- Agent层 
+    agent.py 
+    ask_rag(question)
+- Query 组合工厂
+    query_retrieval_factory.py 创建对应的组合对象
+- QueryStrategy
+    Simple
+    Multi-Query
+    HyDE
+- Retrieval Strategy
+    Dense
+    BM25
+    Hybrid
+    MultiQueryRetrieval
+    HyDERetrieval
+- VectorStore Interface
+    QdrantAdapter
+    MilvusAdapter
+- Vector Store
+    QdrantAdapter
+    MilvusAdapter
+- 统一结果
+    list[RetrievalResult]
 
 # Agent 开发与 Tool Calling
 【❌】理解 ReAct 框架，并运行一个 LangChain 官方的 Agent 示例
