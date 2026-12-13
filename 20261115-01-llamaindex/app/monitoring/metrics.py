@@ -52,8 +52,14 @@ class LLMMetrics:
     query_rewrite_llm_ms: float = 0.0
     answer_generation_ms: float = 0.0
 
+    # 所有 LLM 调用实际发生的重试次数之和
     retry_count: int = 0
 
+    # 每次 LLM 调用分别发生的重试次数
+    retry_counts: list[int] = field(default_factory=list)
+
+    # LLM 调用次数
+    call_count: int = 0
 
 @dataclass
 class RagMetrics:

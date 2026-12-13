@@ -1,4 +1,4 @@
-
+from app.monitoring.decorators import monitor_retry_count
 import random
 import time
 from datetime import datetime, timezone
@@ -48,12 +48,14 @@ def get_retry_after(exc) -> float | None:
             return None
 
 
+@monitor_retry_count()
 def call_with_retry(
     func,
     *args,
     max_retries=5,
     base_delay=1,
     max_delay=30,
+    on_retry=None,
     **kwargs
 ):
     """指数退避 + Full Jitter + 服务端 Retry-After。"""
@@ -91,4 +93,6 @@ def call_with_retry(
                 f"等待 {wait_time:.2f}s，策略：{reason}"
             )
 
+            if on_retry is not None:
+                on_retry()
             time.sleep(wait_time)

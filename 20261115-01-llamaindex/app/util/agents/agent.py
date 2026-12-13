@@ -1,4 +1,19 @@
+from app.monitoring.decorators import monitor_time
+from app.monitoring.metrics import RagMetrics
+from app.monitoring.context import (
+    get_metrics,
+    set_metrics,
+    reset_metrics,
+)
+from app.monitoring.decorators import (
+    monitor_time,
+    monitor_elapsed,
+    monitor_result_count,
+)
+from app.monitoring.logger import log_metrics
+from app.monitoring.decorators import monitor_time, monitor_elapsed
 import time
+import logging
 from typing import Literal, Optional
 
 from app.util.agents.llm import llm
@@ -12,7 +27,39 @@ from app.retrieval.query_retrieval_factory import get_query_retrieval
 RagStrategy = Literal["normal", "multi_query", "hyde"]
 RetrievalType = Literal["dense", "bm25", "hybrid"]
 
-def ask_rag(
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
+@monitor_result_count(metric_path="context_count")
+def _rerank_context(
+    question: str,
+    context_items: list,
+    top_n: int = 5,
+) -> list:
+    """执行重排并统计最终上下文数量。"""
+
+    return rerank_context(
+        question=question,
+        context_items=context_items,
+        top_n=top_n,
+    )
+
+
+@monitor_time(metric_path="llm.answer_generation_ms")
+def _generate_answer(prompt: str):
+    """调用最终回答 LLM，统计包含重试等待的完整耗时。"""
+
+    return call_with_retry(
+        llm.complete,
+        prompt,
+        max_retries=5,
+        base_delay=1,
+        max_delay=30,
+    )
+
+def _ask_rag(
     question: str,
     strategy: Optional[RagStrategy] = "normal",
     retrieval_type: Optional[RetrievalType] = "dense",
@@ -53,10 +100,14 @@ def ask_rag(
     )
 
     # 3. 执行检索
-    results = retrieval.search(
-        query=question,
-        top_k=top_k,
-    )
+    @monitor_elapsed(metric_path="retrieval_total_ms")
+    def execute_retrieval():
+        return retrieval.search(
+            query=question,
+            top_k=top_k,
+        )
+
+    results = execute_retrieval()
 
     # 4. 转换为原有 RAG 数据结构
     context_items = [
@@ -73,7 +124,7 @@ def ask_rag(
     inspect_results("检索知识库结果：", context_items)
 
     # 2.1 Reranker 重排
-    context_items = rerank_context(
+    context_items = _rerank_context(
         question=question,  # 始终使用原始问题
         context_items=context_items,
         top_n=5
@@ -96,13 +147,7 @@ def ask_rag(
         """
 
     # 4. 调用模型
-    response = call_with_retry(
-        llm.complete,
-        prompt,
-        max_retries=5,
-        base_delay=1,
-        max_delay=30,
-    )
+    response = _generate_answer(prompt)
 
     t1 = time.time()
 
@@ -121,3 +166,52 @@ def ask_rag(
     if not response.text.strip():
         raise ValueError("LLM 返回了空回答")
     return response.text.strip()
+
+def ask_rag(
+    question: str,
+    strategy: Optional[RagStrategy] = "normal",
+    retrieval_type: Optional[RetrievalType] = "dense",
+    top_k: int = 20,
+) -> str:
+    """统一 RAG 入口，负责管理一次请求的监控生命周期。"""
+
+    # 创建本次请求独立的监控对象
+    metrics = RagMetrics(
+        query_strategy="simple" if strategy == "normal" else strategy,
+        retrieval_strategy=(
+            "hybrid" if strategy == "multi_query" else retrieval_type
+        ),
+        vector_store="qdrant",
+    )
+
+    # 设置当前请求的监控上下文
+    from time import perf_counter
+    token = set_metrics(metrics)
+    status = "success"
+    start_time = perf_counter()
+
+    try:
+        return _ask_rag(
+            question=question,
+            strategy=strategy,
+            retrieval_type=retrieval_type,
+            top_k=top_k,
+        )
+
+    except Exception:
+        status = "error"
+        raise
+
+    finally:
+        metrics.total_ms = (perf_counter() - start_time) * 1000
+        try:
+            log_metrics(metrics, status=status)
+        except Exception:
+            # 监控日志失败不能影响业务结果
+            import logging
+            logging.getLogger(__name__).exception(
+                "RAG 监控日志输出失败"
+            )
+        finally:
+            # 无论业务成功、失败，都恢复之前的上下文
+            reset_metrics(token)

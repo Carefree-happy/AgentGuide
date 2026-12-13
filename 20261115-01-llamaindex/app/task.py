@@ -68,7 +68,7 @@ def run_task():
     # ans = ask_rag(question, "hyde", "dense")
 
     # 6 # HyDE + Hybrid           HyDE 文本进入 Dense，原始问题进入 BM25 → RRF 50s {'prompt_tokens': 1507, 'completion_tokens': 597, 'total_tokens': 2104}
-    ans = ask_rag(question, "hyde", "hybrid")
+    ans = ask_rag("测试问题", "hyde", "hybrid")
 
     # 3 # Multi-Query + Hybrid    多个改写问题分别进行混合检索 → 合并结果 35.01s  {'prompt_tokens': 3119, 'completion_tokens': 1256, 'total_tokens': 4375}
     # ans = ask_rag(question, "multi_query", "hybrid") 
