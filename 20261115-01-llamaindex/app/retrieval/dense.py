@@ -1,5 +1,6 @@
 
 import logging
+from app.monitoring.decorators import monitor_time
 
 from app.retrieval.interfaces import VectorStore
 from app.retrieval.query import SimpleQuery
@@ -24,6 +25,28 @@ class DenseRetrieval:
         self.vector_store = vector_store
         self.collection_name = collection_name
 
+    @monitor_time(metric_path="retrieval.dense_embedding_ms")
+    def _embed(self, query: str) -> list:
+        """执行 Query Embedding，并单独记录耗时。"""
+        return embedding_batch([query])
+
+    @monitor_time(metric_path="retrieval.dense_search_ms")
+    def _search_vector_store(
+        self,
+        vector: list,
+        top_k: int,
+    ) -> list[RetrievalResult]:
+        """执行向量数据库查询，并单独记录耗时。"""
+        return self.vector_store.search(
+            collection_name=self.collection_name,
+            vector=vector,
+            top_k=top_k,
+        )
+
+    @monitor_time(
+        metric_path="retrieval.dense_total_ms",
+        count_path="retrieval.dense_call_count",
+    )
     def search(
         self,
         query: str,
@@ -51,7 +74,7 @@ class DenseRetrieval:
         )
 
         # 1. Query Embedding
-        vectors = embedding_batch([simple_query.text])
+        vectors = self._embed(simple_query.text)
 
         if len(vectors) != 1:
             raise RuntimeError(
@@ -64,11 +87,7 @@ class DenseRetrieval:
             raise RuntimeError("Embedding 返回空向量")
 
         # 2. Vector Store Retrieval
-        results = self.vector_store.search(
-            collection_name=self.collection_name,
-            vector=vector,
-            top_k=top_k,
-        )
+        results = self._search_vector_store(vector, top_k)
 
         logger.info(
             "Dense Retrieval 完成，返回 %d 条结果",

@@ -1,7 +1,11 @@
 
+from app.monitoring.decorators import monitor_time
 from app.retrieval.schemas import RetrievalResult
 
-
+@monitor_time(
+    metric_path="retrieval.rrf_fusion_ms",
+    count_path="retrieval.rrf_call_count",
+)
 def reciprocal_rank_fusion(
     result_lists: list[list[RetrievalResult]],
     top_k: int = 20,
