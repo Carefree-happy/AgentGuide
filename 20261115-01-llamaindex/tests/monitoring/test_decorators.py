@@ -102,5 +102,21 @@ def test_monitor_time_preserves_function_metadata(metrics):
 
     assert mock_search.__name__ == "mock_search"
     assert mock_search.__doc__ == "测试函数文档。"
+
+def test_monitor_time_counts_result_items(metrics):
+    """验证装饰器根据返回值 queries 属性统计数量。"""
+
+    from app.retrieval.schemas import QueryResult
+
+    @monitor_time(
+        metric_path="query.query_rewrite_ms",
+        result_count_path="query.query_count",
+    )
+    def mock_generate():
+        return QueryResult(queries=("问题一", "问题二", "问题三"))
+
+    mock_generate()
+
+    assert metrics.query.query_count == 3
 # uv run pytest tests/monitoring/test_decorators.py -v
 # uv run pytest tests/monitoring/ -v

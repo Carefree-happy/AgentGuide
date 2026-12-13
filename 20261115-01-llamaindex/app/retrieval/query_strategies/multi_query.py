@@ -1,3 +1,4 @@
+from app.monitoring.decorators import monitor_time
 from app.retrieval.interfaces import QueryStrategy
 from app.retrieval.schemas import QueryResult
 from app.util.agents.llm import llm
@@ -13,6 +14,21 @@ class MultiQueryStrategy:
 
         self.num_queries = num_queries
 
+    @monitor_time(metric_path="llm.query_rewrite_llm_ms")
+    def _call_llm(self, prompt: str):
+        """调用 LLM 生成多查询结果。"""
+        return call_with_retry(
+            llm.complete,
+            prompt,
+            max_retries=5,
+            base_delay=1,
+            max_delay=30,
+        )
+
+    @monitor_time(
+        metric_path="query.query_rewrite_ms",
+        result_count_path="query.query_count",
+    )
     def generate(self, query: str) -> QueryResult:
         if not isinstance(query, str):
             raise TypeError("Query 必须是字符串")
@@ -38,13 +54,7 @@ class MultiQueryStrategy:
 {query}
 """
 
-        response = call_with_retry(
-            llm.complete,
-            prompt,
-            max_retries=5,
-            base_delay=1,
-            max_delay=30,
-        )
+        response = self._call_llm(prompt)
 
         queries = []
         seen = set()

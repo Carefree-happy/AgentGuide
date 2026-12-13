@@ -36,7 +36,7 @@ def _get_metric_parent(metrics: Any, metric_path: str) -> tuple[Any, str]:
 
 
 def _add_metric(metrics: Any, metric_path: str, value: float) -> None:
-    """将耗时累加到指定指标。"""
+    """将数值累加到指定指标。"""
     parent, attribute = _get_metric_parent(metrics, metric_path)
     current_value = getattr(parent, attribute)
 
@@ -49,13 +49,16 @@ def _add_metric(metrics: Any, metric_path: str, value: float) -> None:
 def monitor_time(
     metric_path: str,
     count_path: str | None = None,
+    result_count_path: str | None = None,
 ) -> Callable[[F], F]:
     """
     监控同步函数的执行耗时。
 
     Args:
-        metric_path: 耗时指标路径，例如 retrieval.dense_search_ms。
-        count_path: 调用次数指标路径，例如 retrieval.dense_call_count。
+        metric_path: 耗时指标路径。
+        count_path: 函数调用次数指标路径。
+        result_count_path: 根据返回值数量累加的指标路径。
+                           返回值需要具有 queries 属性。
     """
 
     def decorator(func: F) -> F:
@@ -64,15 +67,20 @@ def monitor_time(
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             metrics = get_metrics()
 
-            # 没有请求监控上下文时，不影响原业务函数执行
+            # 没有监控上下文时，不影响原业务函数执行
             if metrics is None:
                 return func(*args, **kwargs)
 
             timer = Timer()
             timer.start()
 
+            result = None
+            succeeded = False
+
             try:
-                return func(*args, **kwargs)
+                result = func(*args, **kwargs)
+                succeeded = True
+                return result
 
             except Exception:
                 logger.exception(
@@ -82,7 +90,7 @@ def monitor_time(
                 raise
 
             finally:
-                # 无论函数正常返回还是异常退出，都记录耗时
+                # 正常返回或异常退出，都记录执行耗时
                 elapsed_ms = timer.stop()
 
                 _add_metric(
@@ -96,6 +104,21 @@ def monitor_time(
                         metrics=metrics,
                         metric_path=count_path,
                         value=1,
+                    )
+
+                # 仅在函数成功返回后统计实际结果数量
+                if succeeded and result_count_path is not None:
+                    queries = getattr(result, "queries", None)
+
+                    if queries is None:
+                        raise TypeError(
+                            "result_count_path 要求函数返回值具有 queries 属性"
+                        )
+
+                    _add_metric(
+                        metrics=metrics,
+                        metric_path=result_count_path,
+                        value=len(queries),
                     )
 
         return wrapper  # type: ignore[return-value]
