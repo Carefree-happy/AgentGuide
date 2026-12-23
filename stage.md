@@ -176,3 +176,27 @@
 8. 每个大阶段完成后，输出一份完整的《阶段开发交接文档》。
 
 请先整理 V6.1 的《阶段开发交接文档》，然后给出 V6.2 的整体开发规划，暂时不要直接开始写代码。
+
+# 创建完新 ollama 容器后，需要拉取模型，否则会报错
+# docker exec -it ragguides-ollama-1 ollama pull bge-m3
+# curl http://localhost:11434/api/tags
+
+# 迁移 Qdrant 数据 备份 -> 移动 -> 检查
+
+$ mv data/qdrant data/qdrant.before-migration
+(langchain-20261115) 
+
+# AgentGuide/docker on git:fast-api-20261113 x .venv [16:15:36] 
+$ cp -a ~/workspace/learning/AgentGuide/20261115-01-llamaindex/qdrant_storage data/qdrant
+(langchain-20261115) 
+
+# AgentGuide/docker on git:fast-api-20261113 x .venv [16:15:51] 
+$ du -sh data/qdrant
+ 65M    data/qdrant
+(langchain-20261115) 
+
+# AgentGuide/docker on git:fast-api-20261113 x .venv [16:16:08] 
+$ find data/qdrant/collections -maxdepth 1 -mindepth 1 -type d
+data/qdrant/collections/rag_docs
+data/qdrant/collections/rag_docs_v2
+(langchain-20261115) 
