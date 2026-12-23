@@ -625,6 +625,7 @@ Embedding
 - 统一结果
     list[RetrievalResult]
 
+数据持久层 sqlite 数据库
 # Agent 开发与 Tool Calling
 【❌】理解 ReAct 框架，并运行一个 LangChain 官方的 Agent 示例
 【❌】编写一个查询天气的自定义工具，并集成到 Agent 中

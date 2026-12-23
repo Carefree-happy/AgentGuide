@@ -121,6 +121,14 @@ PRUNE=( \( -name '.?*' \
 -o -name 'venv' \
 -o -name '__pycache__' \
 -o -name 'dist' \
+-o -name 'cache' \
+-o -name 'data' \
+-o -name 'files' \
+-o -name 'ollama_models' \
+-o -name 'qdrant_storage' \
+-o -name 'storage' \
+-o -name 'tests' \
+-o -name 'volumes' \
 -o -name 'build' \) -prune )
 
 # ---------- 3. find + awk 建树（内核完全复用你原来的，只改外层） ----------
