@@ -280,7 +280,7 @@ def main():
                     run(["stop"])
 
                 elif choice == "5":
-                    continue
+                    pass
 
                 else:
                     print("无效操作。")
@@ -289,7 +289,8 @@ def main():
                 print(f"\n操作失败：{exc}")
 
             input("\n按回车返回菜单...")
-
+            if sys.stdout.isatty():
+                print("\033[3J\033[2J\033[H", end="", flush=True)
     except KeyboardInterrupt:
         print("\n已退出。")
 
