@@ -1,0 +1,41 @@
+
+{
+  // 文件资源管理器：只显示当前项目
+  "files.exclude": {
+    "20261113-01-fast_api": true,
+    "20261115-01-langchain": true,
+    "20261115-01-llamaindex": false,
+    "20261118-01-faiss": true,
+    "20261118-02-enterprise_rag_ingest": true,
+    "20261125-01-faiss_chroma": true,
+    "20261129-01-hello_agents": true,
+    "20261201-01-Kaelis": true,
+    "20261203-01-garmin_connect": true
+  },
+
+  // 全局搜索：排除其他项目
+  "search.exclude": {
+    "20261113-01-fast_api/**": true,
+    "20261115-01-langchain/**": true,
+    "20261115-01-llamaindex/**": false,
+    "20261118-01-faiss/**": true,
+    "20261118-02-enterprise_rag_ingest/**": true,
+    "20261125-01-faiss_chroma/**": true,
+    "20261129-01-hello_agents/**": true,
+    "20261201-01-Kaelis/**": true,
+    "20261203-01-garmin_connect/**": true
+  },
+
+  // 文件监听：不监听其他项目
+  "files.watcherExclude": {
+    "**/20261113-01-fast_api/**": true,
+    "**/20261115-01-langchain/**": true,
+    "**/20261115-01-llamaindex/**": false,
+    "**/20261118-01-faiss/**": true,
+    "**/20261118-02-enterprise_rag_ingest/**": true,
+    "**/20261125-01-faiss_chroma/**": true,
+    "**/20261129-01-hello_agents/**": true,
+    "**/20261201-01-Kaelis/**": true,
+    "**/20261203-01-garmin_connect/**": true
+  }
+}

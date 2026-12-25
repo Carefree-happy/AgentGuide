@@ -1,0 +1,31 @@
+{
+  "files.exclude": {
+    "**/cache": true,
+    "**/data": true,
+    "**/files": true,
+    "**/ollama_models": true,
+    "**/qdrant_storage": true,
+    "**/storage": true,
+    "**/volumes": true
+  },
+
+  "search.exclude": {
+    "**/cache/**": true,
+    "**/data/**": true,
+    "**/files/**": true,
+    "**/ollama_models/**": true,
+    "**/qdrant_storage/**": true,
+    "**/storage/**": true,
+    "**/volumes/**": true
+  },
+
+  "files.watcherExclude": {
+    "**/cache/**": true,
+    "**/data/**": true,
+    "**/files/**": true,
+    "**/ollama_models/**": true,
+    "**/qdrant_storage/**": true,
+    "**/storage/**": true,
+    "**/volumes/**": true
+  }
+}
