@@ -280,4 +280,4 @@ task = "帮我查询上海天气，并根据天气情况推荐适合的活动。
 
 run_planning_agent(task)
 
-# uv run pytest tests/plan_and_execute/test_planning_agent.py -v
+# PYTHONPATH=. uv run python tests/plan_and_execute/test_planning_agent.py

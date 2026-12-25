@@ -39,3 +39,64 @@ def invoke_with_retry(
             time.sleep(actual_delay)
 
     raise RuntimeError("工具执行失败")
+
+
+import time
+from enum import Enum
+
+
+class CircuitState(Enum):
+    CLOSED = "closed"
+    OPEN = "open"
+    HALF_OPEN = "half_open"
+
+
+class CircuitBreaker:
+
+    def __init__(
+        self,
+        failure_threshold: int = 3,
+        recovery_timeout: float = 10,
+    ):
+        self.failure_threshold = failure_threshold
+        self.recovery_timeout = recovery_timeout
+
+        self.failure_count = 0
+        self.last_failure_time = None
+        self.state = CircuitState.CLOSED
+
+    def call(self, func, *args, **kwargs):
+
+        # OPEN 状态：检查是否可以尝试恢复
+        if self.state == CircuitState.OPEN:
+
+            elapsed = time.monotonic() - self.last_failure_time
+
+            if elapsed < self.recovery_timeout:
+                raise RuntimeError("Circuit Breaker 已熔断，拒绝请求")
+
+            self.state = CircuitState.HALF_OPEN
+            print("熔断器进入 HALF_OPEN，尝试恢复……")
+
+        try:
+            result = func(*args, **kwargs)
+
+        except Exception:
+            self.failure_count += 1
+            self.last_failure_time = time.monotonic()
+
+            if (
+                self.state == CircuitState.HALF_OPEN
+                or self.failure_count >= self.failure_threshold
+            ):
+                self.state = CircuitState.OPEN
+                print("熔断器打开，暂停请求")
+
+            raise
+
+        else:
+            self.failure_count = 0
+            self.state = CircuitState.CLOSED
+            print("请求成功，熔断器关闭")
+
+            return result
