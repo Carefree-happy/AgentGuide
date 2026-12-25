@@ -27,4 +27,4 @@ response = llm.invoke(messages)
 print("\n第二轮回答：")
 print(response.content)
 
-# uv run pytest tests/test_memory_short.py -v
+# uv run pytest tests/react/test_memory_short.py -v

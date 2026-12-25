@@ -67,4 +67,4 @@ response = llm.invoke(messages)
 print("\nAgent 回答：")
 print(response.content)
 
-# uv run pytest tests/test_memory_auto.py -v
+# uv run pytest tests/react/test_memory_auto.py -v

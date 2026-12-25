@@ -54,4 +54,4 @@ final_response = model_with_tools.invoke(messages)
 print("\n最终回答：")
 print(final_response)
 
-# uv run pytest tests/test_tool_calling.py -v
+# uv run pytest tests/react/test_tool_calling.py -v

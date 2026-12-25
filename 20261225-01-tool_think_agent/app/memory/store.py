@@ -1,5 +1,6 @@
 
 import json
+import numpy as np
 from pathlib import Path
 
 
@@ -46,3 +47,85 @@ def update_memory(new_data: dict) -> dict:
 
     save_memory(memory)
     return memory
+
+
+def apply_memory_operations(operations: dict) -> dict:
+    memory = load_memory()
+
+    # 修改或设置普通属性
+    for key, value in operations.get("set", {}).items():
+        if value is not None:
+            memory[key] = value
+
+    # 增加列表属性
+    for key, values in operations.get("add", {}).items():
+        current = memory.get(key, [])
+
+        if not isinstance(current, list):
+            current = [current]
+
+        if isinstance(values, str):
+            values = [values]
+
+        memory[key] = list(dict.fromkeys(current + values))
+
+    # 删除列表属性中的元素
+    for key, values in operations.get("remove", {}).items():
+        current = memory.get(key, [])
+
+        if not isinstance(current, list):
+            current = [current]
+
+        if isinstance(values, str):
+            values = [values]
+
+        memory[key] = [
+            item for item in current
+            if item not in values
+        ]
+
+    save_memory(memory)
+    return memory
+
+
+def search_memory(keyword: str) -> dict:
+    """根据关键词检索记忆。"""
+    memory = load_memory()
+
+    results = {}
+
+    for key, value in memory.items():
+        if keyword.lower() in key.lower():
+            results[key] = value
+            continue
+
+        if isinstance(value, list):
+            matched = [
+                item for item in value
+                if keyword.lower() in str(item).lower()
+            ]
+
+            if matched:
+                results[key] = matched
+
+        elif keyword.lower() in str(value).lower():
+            results[key] = value
+
+    return results
+
+
+def cosine_similarity(
+    vector_a: np.ndarray,
+    vector_b: np.ndarray,
+) -> float:
+    """计算两个向量的余弦相似度。"""
+
+    norm_a = np.linalg.norm(vector_a)
+    norm_b = np.linalg.norm(vector_b)
+
+    if norm_a == 0 or norm_b == 0:
+        return 0.0
+
+    return float(
+        np.dot(vector_a, vector_b) / (norm_a * norm_b)
+    )

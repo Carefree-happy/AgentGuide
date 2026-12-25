@@ -6,6 +6,7 @@ dependencies = [
     "fastapi[standard]",
     "langchain>=1.7.1",
     "langchain-ollama>=1.2.0",
+    "numpy>=2.4.6",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",

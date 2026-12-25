@@ -39,4 +39,4 @@ print(response.content)
 
 
 
-# uv run pytest tests/test_memory_long.py -v
+# uv run pytest tests/react/test_memory_long.py -v

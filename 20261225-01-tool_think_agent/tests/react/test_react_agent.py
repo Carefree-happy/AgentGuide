@@ -70,4 +70,4 @@ for step in range(max_steps):
 else:
     print("Agent 已达到最大执行轮数。")
 
-# uv run pytest tests/test_react_agent.py -v
+# uv run pytest tests/react/test_react_agent.py -v

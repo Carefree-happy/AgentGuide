@@ -1,7 +1,10 @@
 {
-    "name": "小明",
-    "hobbies": [
-        "徒步",
-        "骑行"
-    ]
+    "name": "小王",
+    "hobbies": ["骑行", "游泳"],
+    "city": "上海",
+    "occupation": "后端开发工程师",
+    "programming_languages": ["Go", "Python"],
+    "travel_preferences": ["徒步", "自然风光"],
+    "diet": ["少糖"],
+    "learning_goals": ["Agent", "RAG"]
 }
