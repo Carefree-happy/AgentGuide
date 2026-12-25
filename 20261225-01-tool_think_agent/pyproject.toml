@@ -1,0 +1,28 @@
+[project]
+name = "tool_think_agent-20261225"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi[standard]",
+    "langchain>=1.7.1",
+    "langchain-ollama>=1.2.0",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "httpx2",
+    "pytest-cov>=5",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-vs"
+
+[tool.fastapi]
+entrypoint = "app.main:app"
