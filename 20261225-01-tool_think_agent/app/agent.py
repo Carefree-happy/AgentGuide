@@ -100,11 +100,16 @@ class TimeoutToolAdapter:
 def execute_tool(
     tool,
     args: dict,
-    timeout: int = 10,
-    max_retries: int = 2,
+    timeout: float | None = None,
+    max_retries: int | None = None,
     use_resilience: bool = True,
 ):
-    """统一执行工具，并处理超时、重试和熔断。"""
+    """
+    统一执行工具。
+
+    未显式传入 timeout / max_retries 时，
+    使用 app/tools/config.py 中的工具级配置。
+    """
 
     if not use_resilience:
         return tool.invoke(args)
@@ -113,22 +118,40 @@ def execute_tool(
         tool.name,
         {
             "timeout": 10,
-            "max_retries": 1,
+            "max_retries": 0,
         },
     )
+
+    actual_timeout = (
+        config["timeout"]
+        if timeout is None
+        else timeout
+    )
+
+    actual_max_retries = (
+        config["max_retries"]
+        if max_retries is None
+        else max_retries
+    )
+
+    if actual_timeout <= 0:
+        raise ValueError("timeout 必须大于 0")
+
+    if actual_max_retries < 0:
+        raise ValueError("max_retries 不能小于 0")
 
     breaker = get_circuit_breaker(tool.name)
 
     # 先包装 Timeout，再由 Retry 和 Circuit Breaker 调度
     timeout_tool = TimeoutToolAdapter(
         tool,
-        timeout=config["timeout"],
+        timeout=actual_timeout,
     )
 
     return invoke_with_retry(
         timeout_tool,
         args,
-        max_retries=max_retries,
+        max_retries=actual_max_retries,
         breaker=breaker,
     )
 
@@ -143,26 +166,48 @@ def run_agent(
     system_prompt: str = SYSTEM_PROMPT,
     max_steps: int = 5,
     use_resilience: bool = True,
-    timeout: int = 10,
-    max_retries: int = 2,
+    timeout: float | None = None,
+    max_retries: int | None = None,
     response_format: Type[BaseModel] | None = None,
 ):
     """
-    统一 Agent。
+    统一 ReAct Agent。
 
-    response_format:
-        None：普通文本回答。
-        Pydantic Model：返回结构化数据对象。
+    参数：
+        question:
+            用户问题。
+
+        tools:
+            可选工具列表，默认使用 DEFAULT_TOOLS。
+
+        max_steps:
+            Agent 最大推理轮数。
+
+        use_resilience:
+            是否启用 Timeout、Retry、Circuit Breaker。
+
+        timeout:
+            可选的统一超时覆盖值。
+            不传时使用工具级配置。
+
+        max_retries:
+            可选的统一重试次数覆盖值。
+            不传时使用工具级配置。
+            0 表示不重试，但仍然执行一次。
+
+        response_format:
+            None：返回普通文本。
+            Pydantic Model：返回结构化对象。
     """
 
     if max_steps <= 0:
         raise ValueError("max_steps 必须大于 0")
 
-    if timeout <= 0:
+    if timeout is not None and timeout <= 0:
         raise ValueError("timeout 必须大于 0")
 
-    if max_retries < 1:
-        raise ValueError("max_retries 必须大于等于 1")
+    if max_retries is not None and max_retries < 0:
+        raise ValueError("max_retries 不能小于 0")
 
     # 1. 注册工具
     if tools is None:
@@ -219,22 +264,32 @@ def run_agent(
 
             if tool is None:
                 result = f"工具不存在：{tool_name}"
+                status = "error"
             else:
                 try:
                     result = execute_tool(
                         tool=tool,
                         args=tool_args,
+                        timeout=timeout,
+                        max_retries=max_retries,
                         use_resilience=use_resilience,
                     )
+                    status = "success"
 
-                except CircuitOpenError as e:
-                    result = f"工具熔断，暂时不可用：{e}"
-
-                except Exception as e:
+                except CircuitOpenError as exc:
                     result = (
-                        f"工具执行失败："
-                        f"{type(e).__name__}: {e}"
+                        f"[TOOL_EXECUTION_ERROR] "
+                        f"工具熔断，暂时不可用：{exc}"
                     )
+                    status = "error"
+
+                except Exception as exc:
+                    result = (
+                        f"[TOOL_EXECUTION_ERROR] "
+                        f"工具执行失败："
+                        f"{type(exc).__name__}: {exc}"
+                    )
+                    status = "error"
 
             print(f"工具结果：{result}")
 
@@ -243,6 +298,7 @@ def run_agent(
                 ToolMessage(
                     content=str(result),
                     tool_call_id=call["id"],
+                    status=status,
                 )
             )
 

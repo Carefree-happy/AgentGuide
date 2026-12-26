@@ -1,17 +1,26 @@
 
+import random
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from enum import Enum
+
+import requests
 
 
-# 共享线程池，避免每次调用都创建新的线程池
+# ============================================================
+# 1. Timeout
+# ============================================================
+
 _executor = ThreadPoolExecutor(max_workers=10)
 
 
-def invoke_with_timeout(
-    tool,
-    args: dict,
-    timeout: float = 3,
-):
-    # 兼容 LangChain Tool 和普通 Python 函数
+def invoke_with_timeout(tool, args: dict, timeout: float = 10):
+    """在线程池中执行工具，超过指定时间抛出 TimeoutError。"""
+
+    if timeout <= 0:
+        raise ValueError("timeout 必须大于 0")
+
     if hasattr(tool, "invoke"):
         future = _executor.submit(tool.invoke, args)
     else:
@@ -20,18 +29,62 @@ def invoke_with_timeout(
     try:
         return future.result(timeout=timeout)
 
-    except FutureTimeoutError:
-        # 尝试取消任务
+    except FutureTimeoutError as exc:
+
+        # Future 已经完成，说明 TimeoutError 来自工具本身。
+        if future.done():
+            raise
+
+        # 只能取消尚未开始的任务，无法终止运行中的线程。
         future.cancel()
 
         raise TimeoutError(
             f"工具执行超过 {timeout} 秒，触发超时"
-        )
+        ) from exc
 
-import threading
-import time
-from enum import Enum
 
+# ============================================================
+# 2. 异常分类
+# ============================================================
+
+def is_retryable_exception(exc: Exception) -> bool:
+    """判断异常是否允许重试。"""
+
+    # Python 内置超时异常
+    if isinstance(exc, TimeoutError):
+        return True
+
+    # requests 网络异常
+    if isinstance(
+        exc,
+        (
+            requests.exceptions.Timeout,
+            requests.exceptions.ConnectionError,
+        ),
+    ):
+        return True
+
+    # HTTP 状态码
+    response = getattr(exc, "response", None)
+    status_code = getattr(response, "status_code", None)
+
+    if status_code is not None:
+
+        # 限流、服务端错误允许重试
+        if status_code == 429 or status_code >= 500:
+            return True
+
+        # 其他 4xx 不重试
+        if 400 <= status_code < 500:
+            return False
+
+    # 未知异常默认不重试
+    return False
+
+
+# ============================================================
+# 3. Circuit Breaker
+# ============================================================
 
 class CircuitState(Enum):
     CLOSED = "closed"
@@ -50,6 +103,12 @@ class CircuitBreaker:
         failure_threshold: int = 3,
         recovery_timeout: float = 10,
     ):
+        if failure_threshold <= 0:
+            raise ValueError("failure_threshold 必须大于 0")
+
+        if recovery_timeout <= 0:
+            raise ValueError("recovery_timeout 必须大于 0")
+
         self.failure_threshold = failure_threshold
         self.recovery_timeout = recovery_timeout
 
@@ -95,25 +154,44 @@ class CircuitBreaker:
         try:
             result = func(*args, **kwargs)
 
-        except Exception:
+        except Exception as exc:
 
             with self._lock:
 
-                if is_probe:
-                    # 恢复探测失败，重新熔断
-                    self.state = CircuitState.OPEN
-                    self.last_failure_time = time.monotonic()
+                retryable = is_retryable_exception(exc)
 
-                    print("恢复探测失败，重新打开熔断器")
+                if is_probe:
+
+                    if retryable:
+                        # 恢复探测失败，重新熔断
+                        self.state = CircuitState.OPEN
+                        self.last_failure_time = time.monotonic()
+
+                        print("恢复探测失败，重新打开熔断器")
+
+                    else:
+                        # 业务错误或未知错误不代表服务不可用
+                        self.state = CircuitState.CLOSED
+                        self.failure_count = 0
+                        self.last_failure_time = None
 
                 elif self.state == CircuitState.CLOSED:
 
-                    self.failure_count += 1
+                    if retryable:
+                        self.failure_count += 1
 
-                    if self.failure_count >= self.failure_threshold:
-                        self.state = CircuitState.OPEN
-                        self.last_failure_time = time.monotonic()
-                        print("熔断器打开，暂停请求")
+                        if (
+                            self.failure_count
+                            >= self.failure_threshold
+                        ):
+                            self.state = CircuitState.OPEN
+                            self.last_failure_time = time.monotonic()
+
+                            print("熔断器打开，暂停请求")
+
+                    else:
+                        # 不可重试异常不累计熔断次数
+                        self.failure_count = 0
 
             raise
 
@@ -121,8 +199,7 @@ class CircuitBreaker:
 
             with self._lock:
 
-                if is_probe and self.state == CircuitState.HALF_OPEN:
-                    # 恢复探测成功
+                if is_probe:
                     self.state = CircuitState.CLOSED
                     self.failure_count = 0
                     self.last_failure_time = None
@@ -135,36 +212,57 @@ class CircuitBreaker:
             return result
 
 
-import time
-import random
+# ============================================================
+# 4. Retry
+# ============================================================
 
 def invoke_with_retry(
     tool,
     args: dict,
-    max_retries: int = 3,
+    max_retries: int = 2,
     base_delay: float = 1,
     max_delay: float = 8,
     breaker: CircuitBreaker | None = None,
-) -> str:
+):
+    """
+    执行工具并按策略重试。
 
-    for attempt in range(1, max_retries + 1):
+    max_retries=0：执行 1 次
+    max_retries=1：最多执行 2 次
+    max_retries=2：最多执行 3 次
+    """
+
+    if max_retries < 0:
+        raise ValueError("max_retries 不能小于 0")
+
+    if base_delay < 0 or max_delay < 0:
+        raise ValueError("重试等待时间不能小于 0")
+
+    # 重试次数 + 首次执行次数
+    for attempt in range(1, max_retries + 2):
+
         try:
+
             if breaker is not None:
                 return breaker.call(tool.invoke, args)
 
             return tool.invoke(args)
 
         except CircuitOpenError:
-            print("熔断器已打开，停止重试。")
+            print("熔断器已打开，停止执行。")
             raise
 
-        except Exception as e:
+        except Exception as exc:
             print(
                 f"第 {attempt} 次执行失败："
-                f"{type(e).__name__}: {e}"
+                f"{type(exc).__name__}: {exc}"
             )
 
-            if attempt == max_retries:
+            # 不可重试，直接抛出
+            if not is_retryable_exception(exc):
+                raise
+            # 已经达到最大尝试次数
+            if attempt > max_retries:
                 raise
 
             # 指数退避：1、2、4、8……
@@ -179,7 +277,7 @@ def invoke_with_retry(
                 delay,
             )
 
-            print(f"等待 {actual_delay} 秒后重试……")
+            print(f"等待 {actual_delay:.2f} 秒后重试……")
             time.sleep(actual_delay)
 
     raise RuntimeError("工具执行失败")

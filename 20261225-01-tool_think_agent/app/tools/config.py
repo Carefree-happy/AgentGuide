@@ -16,7 +16,7 @@ TOOL_CONFIG = {
         "max_retries": 1,
     },
     "search_personal_memory": {
-        "timeout": 60,
+        "timeout": 300,
         "max_retries": 0,
     },
 }
