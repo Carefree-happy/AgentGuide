@@ -1,3 +1,5 @@
+
+import threading
 import time
 from enum import Enum
 
@@ -26,39 +28,80 @@ class CircuitBreaker:
         self.last_failure_time = None
         self.state = CircuitState.CLOSED
 
+        # 保护熔断器内部状态
+        self._lock = threading.Lock()
+
     def call(self, func, *args, **kwargs):
 
-        # OPEN 状态：检查是否可以尝试恢复
-        if self.state == CircuitState.OPEN:
+        is_probe = False
 
-            elapsed = time.monotonic() - self.last_failure_time
+        # 1. 检查状态并决定是否允许请求
+        with self._lock:
 
-            if elapsed < self.recovery_timeout:
-                raise CircuitOpenError("Circuit Breaker 已熔断，拒绝请求")
+            if self.state == CircuitState.OPEN:
 
-            self.state = CircuitState.HALF_OPEN
-            print("熔断器进入 HALF_OPEN，尝试恢复……")
+                elapsed = (
+                    time.monotonic() - self.last_failure_time
+                )
 
+                if elapsed < self.recovery_timeout:
+                    raise CircuitOpenError(
+                        "Circuit Breaker 已熔断，拒绝请求"
+                    )
+
+                # 只有一个线程能够完成这个状态转换
+                self.state = CircuitState.HALF_OPEN
+                is_probe = True
+
+                print("熔断器进入 HALF_OPEN，尝试恢复……")
+
+            elif self.state == CircuitState.HALF_OPEN:
+
+                # 已经有一个线程在进行恢复探测
+                raise CircuitOpenError(
+                    "恢复探测正在进行，拒绝其他请求"
+                )
+
+        # 2. 锁外执行实际工具，避免阻塞其他线程
         try:
             result = func(*args, **kwargs)
 
         except Exception:
-            self.failure_count += 1
-            self.last_failure_time = time.monotonic()
 
-            if (
-                self.state == CircuitState.HALF_OPEN
-                or self.failure_count >= self.failure_threshold
-            ):
-                self.state = CircuitState.OPEN
-                print("熔断器打开，暂停请求")
+            with self._lock:
+
+                if is_probe:
+                    # 恢复探测失败，重新熔断
+                    self.state = CircuitState.OPEN
+                    self.last_failure_time = time.monotonic()
+
+                    print("恢复探测失败，重新打开熔断器")
+
+                elif self.state == CircuitState.CLOSED:
+
+                    self.failure_count += 1
+
+                    if self.failure_count >= self.failure_threshold:
+                        self.state = CircuitState.OPEN
+                        self.last_failure_time = time.monotonic()
+                        print("熔断器打开，暂停请求")
 
             raise
 
         else:
-            self.failure_count = 0
-            self.state = CircuitState.CLOSED
-            print("请求成功，熔断器关闭")
+
+            with self._lock:
+
+                if is_probe and self.state == CircuitState.HALF_OPEN:
+                    # 恢复探测成功
+                    self.state = CircuitState.CLOSED
+                    self.failure_count = 0
+                    self.last_failure_time = None
+
+                    print("恢复探测成功，熔断器关闭")
+
+                elif self.state == CircuitState.CLOSED:
+                    self.failure_count = 0
 
             return result
 
