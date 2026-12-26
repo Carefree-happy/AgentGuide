@@ -5,6 +5,8 @@ import requests
 
 import app.U as U
 import app.agent as agent
+from app.U import CircuitBreaker, CircuitState, invoke_with_retry, CircuitOpenError
+from app.tools.thread_pool import TOOL_EXECUTOR_GROUPS
 
 
 class FakeTool:
@@ -175,6 +177,12 @@ def test_execute_tool_uses_tool_config(monkeypatch):
         },
     )
 
+    monkeypatch.setitem(
+        TOOL_EXECUTOR_GROUPS,
+        "test_config_tool",
+        "http",
+    )
+
     with pytest.raises(requests.exceptions.HTTPError):
         agent.execute_tool(
             tool,
@@ -184,6 +192,10 @@ def test_execute_tool_uses_tool_config(monkeypatch):
 
     # 配置 max_retries=0，HTTP 503 也只执行一次。
     assert tool.calls == 1
+
+    # 一次逻辑调用最终失败，只累计一次
+    breaker = agent.get_circuit_breaker("test_config_tool")
+    assert breaker.failure_count == 1
 
 
 # ============================================================
@@ -228,6 +240,8 @@ def test_tool_timeout_error_is_preserved():
 
     def execute():
         raise TimeoutError("工具内部超时")
+
+    execute.name = "get_weather"
 
     with pytest.raises(
         TimeoutError,
@@ -309,10 +323,304 @@ def test_agent_marks_tool_error(monkeypatch):
     assert tool_messages[0].status == "error"
     assert "[TOOL_EXECUTION_ERROR]" in tool_messages[0].content
 
+# 一次逻辑调用失败，failure_count 只增加 1
+def test_circuit_breaker_counts_final_failure_once():
+    """三次 Retry 全部失败，Breaker 只累计一次。"""
 
-if __name__ == "__main__":
-    raise SystemExit(
-        pytest.main([__file__, "-v", "-s"])
+    class FakeTool:
+        name = "fake_tool"
+
+        def __init__(self):
+            self.call_count = 0
+
+        def invoke(self, args):
+            self.call_count += 1
+            raise TimeoutError("请求超时")
+
+    tool = FakeTool()
+
+    breaker = CircuitBreaker(
+        failure_threshold=5,
+        recovery_timeout=10,
     )
 
-# PYTHONPATH=. uv run tests/agent/test_agent_resilience.py -v -s
+    with pytest.raises(TimeoutError):
+        invoke_with_retry(
+            tool,
+            {},
+            max_retries=2,
+            base_delay=0,
+            max_delay=0,
+            breaker=breaker,
+        )
+
+    assert tool.call_count == 3
+    assert breaker.failure_count == 1
+    assert breaker.state == CircuitState.CLOSED
+
+# 一次逻辑调用失败，failure_count 只增加 1, 且达到阈值后，熔断器状态为 OPEN
+def test_circuit_breaker_threshold_counts_logical_failures(monkeypatch):
+
+    monkeypatch.setattr(U.time, "sleep", lambda _: None)
+
+    class FakeTool:
+        name = "fake_tool"
+
+        def __init__(self):
+            self.calls = 0
+
+        def invoke(self, args):
+            self.calls += 1
+            raise make_http_error(503)
+
+    tool = FakeTool()
+
+    breaker = CircuitBreaker(
+        failure_threshold=2,
+        recovery_timeout=10,
+    )
+
+    # 第一次逻辑调用：内部重试 3 次
+    with pytest.raises(requests.exceptions.HTTPError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=2,
+            base_delay=0,
+            max_delay=0,
+            breaker=breaker,
+        )
+
+    assert tool.calls == 3
+    assert breaker.failure_count == 1
+    assert breaker.state == CircuitState.CLOSED
+
+    # 第二次逻辑调用：内部再重试 3 次
+    with pytest.raises(requests.exceptions.HTTPError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=2,
+            base_delay=0,
+            max_delay=0,
+            breaker=breaker,
+        )
+
+    assert tool.calls == 6
+    assert breaker.failure_count == 2
+    assert breaker.state == CircuitState.OPEN
+
+    # 第三次逻辑调用：熔断器直接拒绝，不执行工具
+    with pytest.raises(CircuitOpenError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=2,
+            base_delay=0,
+            max_delay=0,
+            breaker=breaker,
+        )
+
+    assert tool.calls == 6
+
+
+# 恢复探测失败：重新进入 OPEN 状态
+def test_circuit_breaker_probe_failure_reopens(monkeypatch):
+
+    current_time = [100.0]
+
+    monkeypatch.setattr(
+        U.time,
+        "monotonic",
+        lambda: current_time[0],
+    )
+    monkeypatch.setattr(U.time, "sleep", lambda _: None)
+
+    class FakeTool:
+        name = "fake_tool"
+
+        def __init__(self):
+            self.calls = 0
+
+        def invoke(self, args):
+            self.calls += 1
+            raise make_http_error(503)
+
+    tool = FakeTool()
+
+    breaker = CircuitBreaker(
+        failure_threshold=1,
+        recovery_timeout=10,
+    )
+
+    # 第一次调用失败，打开熔断器
+    with pytest.raises(requests.exceptions.HTTPError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=0,
+            breaker=breaker,
+        )
+
+    assert breaker.state == CircuitState.OPEN
+    assert breaker.failure_count == 1
+
+    # 时间前进 11 秒，允许恢复探测
+    current_time[0] += 11
+
+    # 恢复探测失败，重新进入 OPEN
+    with pytest.raises(requests.exceptions.HTTPError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=0,
+            breaker=breaker,
+        )
+
+    assert tool.calls == 2
+    assert breaker.state == CircuitState.OPEN
+    assert breaker.failure_count == 1
+
+    # 重新熔断后，再次请求应被拒绝
+    with pytest.raises(CircuitOpenError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=0,
+            breaker=breaker,
+        )
+
+    assert tool.calls == 2
+
+# 恢复探测成功：关闭熔断器，清零失败次数
+def test_circuit_breaker_probe_success_closes(monkeypatch):
+
+    current_time = [100.0]
+
+    monkeypatch.setattr(
+        U.time,
+        "monotonic",
+        lambda: current_time[0],
+    )
+    monkeypatch.setattr(U.time, "sleep", lambda _: None)
+
+    class FakeTool:
+        name = "fake_tool"
+
+        def __init__(self):
+            self.calls = 0
+            self.should_fail = True
+
+        def invoke(self, args):
+            self.calls += 1
+
+            if self.should_fail:
+                raise make_http_error(503)
+
+            return "success"
+
+    tool = FakeTool()
+
+    breaker = CircuitBreaker(
+        failure_threshold=1,
+        recovery_timeout=10,
+    )
+
+    # 首次调用失败，打开熔断器
+    with pytest.raises(requests.exceptions.HTTPError):
+        U.invoke_with_retry(
+            tool,
+            {},
+            max_retries=0,
+            breaker=breaker,
+        )
+
+    assert breaker.state == CircuitState.OPEN
+
+    # 等待恢复时间过去
+    current_time[0] += 11
+
+    # 模拟服务恢复
+    tool.should_fail = False
+
+    result = U.invoke_with_retry(
+        tool,
+        {},
+        max_retries=0,
+        breaker=breaker,
+    )
+
+    assert result == "success"
+    assert breaker.state == CircuitState.CLOSED
+    assert breaker.failure_count == 0
+    assert breaker.last_failure_time is None
+
+# 验证 HALF_OPEN 并发安全
+def test_circuit_breaker_allows_only_one_half_open_probe(monkeypatch):
+
+    import threading
+
+    current_time = [100.0]
+
+    monkeypatch.setattr(
+        U.time,
+        "monotonic",
+        lambda: current_time[0],
+    )
+
+    breaker = CircuitBreaker(
+        failure_threshold=1,
+        recovery_timeout=10,
+    )
+
+    # 先制造一次失败，打开熔断器
+    def failing_tool(args):
+        raise make_http_error(503)
+
+    with pytest.raises(requests.exceptions.HTTPError):
+        breaker.call(failing_tool, {})
+
+    assert breaker.state == CircuitState.OPEN
+
+    # 时间前进，允许恢复探测
+    current_time[0] += 11
+
+    probe_started = threading.Event()
+    release_probe = threading.Event()
+    results = []
+
+    def successful_probe(args):
+        probe_started.set()
+        release_probe.wait(timeout=3)
+        return "success"
+
+    def first_request():
+        try:
+            results.append(
+                breaker.call(successful_probe, {})
+            )
+        except Exception as exc:
+            results.append(exc)
+
+    thread = threading.Thread(target=first_request)
+    thread.start()
+
+    try:
+        # 等待第一个请求进入 HALF_OPEN
+        assert probe_started.wait(timeout=3)
+
+        assert breaker.state == CircuitState.HALF_OPEN
+
+        # 第二个请求应该被拒绝
+        with pytest.raises(CircuitOpenError):
+            breaker.call(successful_probe, {})
+
+    finally:
+        release_probe.set()
+        thread.join(timeout=3)
+
+    assert not thread.is_alive()
+    assert results == ["success"]
+    assert breaker.state == CircuitState.CLOSED
+    assert breaker.failure_count == 0
+# PYTHONPATH=. uv run pytest tests/agent/test_agent_resilience.py -v -s

@@ -236,6 +236,7 @@ def invoke_with_retry(
     max_retries=0：执行 1 次
     max_retries=1：最多执行 2 次
     max_retries=2：最多执行 3 次
+    Circuit Breaker 统计一次完整逻辑调用的最终结果。
     """
 
     if max_retries < 0:
@@ -244,47 +245,45 @@ def invoke_with_retry(
     if base_delay < 0 or max_delay < 0:
         raise ValueError("重试等待时间不能小于 0")
 
-    # 重试次数 + 首次执行次数
-    for attempt in range(1, max_retries + 2):
-
-        try:
-
-            if breaker is not None:
-                return breaker.call(tool.invoke, args)
-
-            return tool.invoke(args)
-
-        except CircuitOpenError:
-            print("熔断器已打开，停止执行。")
-            raise
-
-        except Exception as exc:
-            print(
-                f"第 {attempt} 次执行失败："
-                f"{type(exc).__name__}: {exc}"
-            )
-
-            # 不可重试，直接抛出
-            if not is_retryable_exception(exc):
+    def retry_operation():
+        # 重试次数 + 首次执行次数
+        for attempt in range(1, max_retries + 2):
+            try:
+                return tool.invoke(args)
+            except CircuitOpenError:
                 raise
-            # 已经达到最大尝试次数
-            if attempt > max_retries:
-                raise
+            except Exception as exc:
+                print(
+                    f"第 {attempt} 次执行失败："
+                    f"{type(exc).__name__}: {exc}"
+                )
+                # 不可重试，直接抛出
+                if not is_retryable_exception(exc):
+                    raise
 
-            # 指数退避：1、2、4、8……
-            delay = min(
-                base_delay * (2 ** (attempt - 1)),
-                max_delay,
-            )
+                # 已经达到最大尝试次数
+                if attempt > max_retries:
+                    raise
 
-            # 随机抖动：在 70%～100% 的等待时间之间随机选择
-            actual_delay = random.uniform(
-                delay * 0.7,
-                delay,
-            )
+                # 指数退避：1、2、4、8……
+                delay = min(
+                    base_delay * (2 ** (attempt - 1)),
+                    max_delay,
+                )
 
-            print(f"等待 {actual_delay:.2f} 秒后重试……")
-            time.sleep(actual_delay)
+                # 随机抖动：在 70%～100% 的等待时间之间随机选择
+                actual_delay = random.uniform(
+                    delay * 0.7,
+                    delay,
+                )
 
-    raise RuntimeError("工具执行失败")
+                print(f"等待 {actual_delay:.2f} 秒后重试……")
+                time.sleep(actual_delay)
 
+        raise RuntimeError("工具执行失败")
+
+    # Circuit Breaker 包裹整个 Retry
+    if breaker is not None:
+        return breaker.call(retry_operation)
+
+    return retry_operation()
