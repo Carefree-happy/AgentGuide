@@ -15,6 +15,7 @@ config.patch.yaml
 *backups
 *executions
 *volumes
+*agent_demo.db
 
 # python common ignore
 # Credentials
