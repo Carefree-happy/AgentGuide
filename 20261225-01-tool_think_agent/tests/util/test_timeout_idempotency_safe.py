@@ -63,4 +63,4 @@ def order_payment():
 
 order_payment()
 
-# PYTHONPATH=. uv run python tests/util/test_timeout_idempotency_safe.py
+# PYTHONPATH=. uv run pytest tests/util/test_timeout_idempotency_safe.py

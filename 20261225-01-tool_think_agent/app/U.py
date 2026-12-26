@@ -2,24 +2,24 @@
 import random
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from enum import Enum
 
 import requests
+from app.tools.thread_pool import get_tool_executor
 
 
 # ============================================================
 # 1. Timeout
 # ============================================================
-
-_executor = ThreadPoolExecutor(max_workers=10)
-
-
 def invoke_with_timeout(tool, args: dict, timeout: float = 10):
     """在线程池中执行工具，超过指定时间抛出 TimeoutError。"""
 
     if timeout <= 0:
         raise ValueError("timeout 必须大于 0")
+
+    # 根据工具名称选择独立线程池
+    _executor = get_tool_executor(tool)
 
     if hasattr(tool, "invoke"):
         future = _executor.submit(tool.invoke, args)
@@ -33,11 +33,17 @@ def invoke_with_timeout(tool, args: dict, timeout: float = 10):
 
         # Future 已经完成，说明 TimeoutError 来自工具本身。
         if future.done():
-            raise
+            return future.result()
 
-        # 只能取消尚未开始的任务，无法终止运行中的线程。
-        future.cancel()
+        # 尝试取消任务
+        cancelled = future.cancel()
 
+        if cancelled:
+            raise TimeoutError(
+                f"工具等待执行超过 {timeout} 秒，任务已取消"
+            ) from exc
+
+         # 任务已经开始执行，无法通过 Future.cancel() 终止。
         raise TimeoutError(
             f"工具执行超过 {timeout} 秒，触发超时"
         ) from exc
