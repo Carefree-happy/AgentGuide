@@ -3,7 +3,12 @@ from pydantic import ValidationError
 
 from app.llm import llm
 from app.schemas.user import UserInfo, UserList
+from app.agent import run_agent
+from app.tools.weather import get_weather, recommend_activity
+from app.tools.database import query_database
+from app.tools.api import get_post
 
+tools = [get_weather, recommend_activity, query_database, get_post]
 
 # 将 Pydantic Schema 绑定给 LLM
 structured_llm = llm.with_structured_output(UserInfo)
