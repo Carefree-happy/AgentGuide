@@ -1,4 +1,33 @@
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+
+
+# 共享线程池，避免每次调用都创建新的线程池
+_executor = ThreadPoolExecutor(max_workers=10)
+
+
+def invoke_with_timeout(
+    tool,
+    args: dict,
+    timeout: float = 3,
+):
+    # 兼容 LangChain Tool 和普通 Python 函数
+    if hasattr(tool, "invoke"):
+        future = _executor.submit(tool.invoke, args)
+    else:
+        future = _executor.submit(tool, **args)
+
+    try:
+        return future.result(timeout=timeout)
+
+    except FutureTimeoutError:
+        # 尝试取消任务
+        future.cancel()
+
+        raise TimeoutError(
+            f"工具执行超过 {timeout} 秒，触发超时"
+        )
+
 import threading
 import time
 from enum import Enum
