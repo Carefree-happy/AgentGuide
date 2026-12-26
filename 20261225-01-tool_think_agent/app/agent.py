@@ -1,17 +1,24 @@
 
-from langchain_core.messages import (
-    HumanMessage,
-    SystemMessage,
-    ToolMessage,
-)
+from typing import Type
+
+from pydantic import BaseModel
+
+from langchain_core.messages import (HumanMessage, SystemMessage, ToolMessage,)
 
 from app.llm import llm
-from app.tools.weather import (get_weather, recommend_activity)
+from app.U import (CircuitBreaker, CircuitOpenError, invoke_with_retry, invoke_with_timeout,)
+
+from app.tools.weather import (get_weather,recommend_activity,)
 from app.tools.database import query_database
 from app.tools.api import get_post
 from app.tools.memory import search_personal_memory
+from app.tools.config import TOOL_CONFIG
 
-# 统一工具注册
+
+# ============================================================
+# 1. 工具注册
+# ============================================================
+
 DEFAULT_TOOLS = [
     get_weather,
     recommend_activity,
@@ -21,11 +28,13 @@ DEFAULT_TOOLS = [
 ]
 
 SYSTEM_PROMPT = """
-你是一个可靠的智能个人助理，可以使用以下工具帮助用户：
+你是一个可靠的智能个人助理。
+
+你可以使用以下工具：
 
 1. get_weather：查询指定城市的天气。
 2. recommend_activity：根据天气推荐活动。
-3. query_database：执行数据库查询。
+3. query_database：查询数据库。
 4. get_post：根据文章 ID 查询文章。
 5. search_personal_memory：查询用户过去分享的个人信息、
    兴趣、学习目标和历史偏好。
@@ -36,59 +45,168 @@ SYSTEM_PROMPT = """
 - 需要多个工具时，可以连续调用多个工具。
 - 工具返回错误时，根据错误信息决定是否继续。
 - 不要编造工具查询结果。
-- 涉及用户过去分享的信息时，必须调用
-  search_personal_memory。
+- 涉及用户过去分享的信息时，必须调用 search_personal_memory。
 - 回答个人历史问题时，只能依据检索到的记忆。
 - 如果没有找到相关记忆，明确说明不知道。
-- 不要把检索不到的信息推测成用户的个人信息。
 - 不需要工具时，直接回答用户。
 """
+
+
+# ============================================================
+# 2. 工具级熔断器
+# ============================================================
+
+_circuit_breakers = {}
+
+
+def get_circuit_breaker(
+    tool_name: str,
+    failure_threshold: int = 3,
+    recovery_timeout: int = 10,
+) -> CircuitBreaker:
+
+    if tool_name not in _circuit_breakers:
+        _circuit_breakers[tool_name] = CircuitBreaker(
+            failure_threshold=failure_threshold,
+            recovery_timeout=recovery_timeout,
+        )
+
+    return _circuit_breakers[tool_name]
+
+
+# ============================================================
+# 3. Timeout 适配器
+# ============================================================
+
+class TimeoutToolAdapter:
+    """让现有 LangChain Tool 支持超时执行。"""
+
+    def __init__(self, tool, timeout: int):
+        self.tool = tool
+        self.timeout = timeout
+
+    def invoke(self, args):
+        return invoke_with_timeout(
+            self.tool,
+            args,
+            timeout=self.timeout,
+        )
+
+
+# ============================================================
+# 4. 统一工具执行器
+# ============================================================
+
+def execute_tool(
+    tool,
+    args: dict,
+    timeout: int = 10,
+    max_retries: int = 2,
+    use_resilience: bool = True,
+):
+    """统一执行工具，并处理超时、重试和熔断。"""
+
+    if not use_resilience:
+        return tool.invoke(args)
+
+    config = TOOL_CONFIG.get(
+        tool.name,
+        {
+            "timeout": 10,
+            "max_retries": 1,
+        },
+    )
+
+    breaker = get_circuit_breaker(tool.name)
+
+    # 先包装 Timeout，再由 Retry 和 Circuit Breaker 调度
+    timeout_tool = TimeoutToolAdapter(
+        tool,
+        timeout=config["timeout"],
+    )
+
+    return invoke_with_retry(
+        timeout_tool,
+        args,
+        max_retries=max_retries,
+        breaker=breaker,
+    )
+
+
+# ============================================================
+# 5. 统一 ReAct Agent
+# ============================================================
 
 def run_agent(
     question: str,
     tools: list | None = None,
     system_prompt: str = SYSTEM_PROMPT,
     max_steps: int = 5,
-) -> str:
-    """统一 ReAct Agent。"""
+    use_resilience: bool = True,
+    timeout: int = 10,
+    max_retries: int = 2,
+    response_format: Type[BaseModel] | None = None,
+):
+    """
+    统一 Agent。
+
+    response_format:
+        None：普通文本回答。
+        Pydantic Model：返回结构化数据对象。
+    """
 
     if max_steps <= 0:
         raise ValueError("max_steps 必须大于 0")
 
-    # 1. 选择工具
+    if timeout <= 0:
+        raise ValueError("timeout 必须大于 0")
+
+    if max_retries < 1:
+        raise ValueError("max_retries 必须大于等于 1")
+
+    # 1. 注册工具
     if tools is None:
         tools = DEFAULT_TOOLS
 
-    # 2. 建立工具名称映射
     tools_by_name = {
         tool.name: tool
         for tool in tools
     }
 
-     # 3. 将工具绑定到 LLM
+    # 2. 绑定工具
     llm_with_tools = llm.bind_tools(tools)
 
-    # 4. 初始化消息
+    # 3. 初始化对话
     messages = [
         SystemMessage(content=system_prompt),
         HumanMessage(content=question),
     ]
 
-# 5. ReAct 循环
+    # 4. ReAct 循环
     for step in range(max_steps):
 
         print(f"\n========== 第 {step + 1} 轮 ==========")
 
-        # LLM 决定下一步
         response = llm_with_tools.invoke(messages)
 
+        # 没有工具调用，说明模型已经准备回答
+        if not response.tool_calls:
+
+            # 普通文本输出
+            if response_format is None:
+                return response.content
+
+            # 结构化输出
+            structured_llm = llm.with_structured_output(
+                response_format
+            )
+
+            return structured_llm.invoke(messages)
+
+        # 保存 AI 工具调用消息
         messages.append(response)
 
-        # 没有工具调用，说明 Agent 已经得到最终回答
-        if not response.tool_calls:
-            return response.content
-
-        # 6. 执行工具调用
+        # 5. 执行工具
         for call in response.tool_calls:
 
             tool_name = call["name"]
@@ -103,13 +221,24 @@ def run_agent(
                 result = f"工具不存在：{tool_name}"
             else:
                 try:
-                    result = tool.invoke(tool_args)
+                    result = execute_tool(
+                        tool=tool,
+                        args=tool_args,
+                        use_resilience=use_resilience,
+                    )
+
+                except CircuitOpenError as e:
+                    result = f"工具熔断，暂时不可用：{e}"
+
                 except Exception as e:
-                    result = f"工具执行失败：{type(e).__name__}: {e}"
+                    result = (
+                        f"工具执行失败："
+                        f"{type(e).__name__}: {e}"
+                    )
 
             print(f"工具结果：{result}")
 
-            # 7. 将工具结果交还给 LLM
+            # 6. 将工具结果反馈给 LLM
             messages.append(
                 ToolMessage(
                     content=str(result),
